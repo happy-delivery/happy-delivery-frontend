@@ -209,16 +209,122 @@ const DeliveryPartner = () => {
       <Navigation />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <h1 className="text-h1 font-bold mb-4">Deliver and Get Rewards</h1>
-          <p className="text-lg text-gray-700">
-            Click the Find Delivery and Start Getting rewards
-          </p>
-        </div>
+        {/* Active Delivery View */}
+        {activeDelivery ? (
+          <>
+            <div className="mb-6 bg-primary p-4 text-center">
+              <h2 className="text-h2 font-bold">Active Delivery</h2>
+              <p className="text-sm">Status: {activeDelivery.status.replace('_', ' ').toUpperCase()}</p>
+            </div>
 
-        {/* Geolocation Error */}
-        {geoError && (
+            <div className="bg-white shadow-md p-6 mb-6">
+              <h3 className="text-h3 font-semibold mb-4">Delivery Information</h3>
+              <div className="space-y-3">
+                <div>
+                  <p className="text-sm text-gray-600">Item:</p>
+                  <p className="text-lg font-bold">{activeDelivery.itemName}</p>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-sm text-gray-600">Amount:</p>
+                    <p className="text-lg font-bold text-primary">Rs. {activeDelivery.deliveryAmount}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Distance:</p>
+                    <p className="text-lg">{activeDelivery.distance} km</p>
+                  </div>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-600">Pickup Location:</p>
+                  <p className="text-sm break-words">{activeDelivery.sourceLocation.address}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-600">Delivery Location:</p>
+                  <p className="text-sm break-words">{activeDelivery.destinationLocation.address}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-600">Sender Contact:</p>
+                  <p className="text-lg">{activeDelivery.senderPhone}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Item Verification (only if status is 'accepted' and no photo yet) */}
+            {activeDelivery.status === 'accepted' && !activeDelivery.itemPhotoUrl && (
+              <div className="bg-white shadow-md p-6 mb-6">
+                <h3 className="text-h3 font-semibold mb-4">Step 1: Verify Item at Pickup</h3>
+                <p className="text-sm text-gray-600 mb-4">
+                  Go to pickup location and take a photo of the item to verify with the sender.
+                </p>
+                <ImageUpload
+                  onImageCapture={handleItemVerification}
+                  label="Take Item Photo"
+                  disabled={uploading}
+                />
+                {uploading && <p className="text-sm text-primary mt-2">Uploading...</p>}
+              </div>
+            )}
+
+            {/* Waiting for sender verification */}
+            {activeDelivery.status === 'accepted' && activeDelivery.itemPhotoUrl && (
+              <div className="bg-primary-light p-4 mb-6 text-center">
+                <p className="font-medium">Waiting for sender to verify the item...</p>
+              </div>
+            )}
+
+            {/* Deliver Item (only if status is 'verified') */}
+            {activeDelivery.status === 'verified' && !activeDelivery.deliveryPhotoUrl && (
+              <div className="bg-white shadow-md p-6 mb-6">
+                <h3 className="text-h3 font-semibold mb-4">Step 2: Deliver Item</h3>
+                <p className="text-sm text-gray-600 mb-4">
+                  Deliver the item to the destination and take a photo as proof of delivery.
+                </p>
+                <ImageUpload
+                  onImageCapture={handleMarkDelivered}
+                  label="Take Delivery Photo"
+                  disabled={uploading}
+                />
+                {uploading && <p className="text-sm text-primary mt-2">Uploading...</p>}
+              </div>
+            )}
+
+            {/* Waiting for sender confirmation */}
+            {activeDelivery.status === 'delivered' && (
+              <div className="bg-primary-light p-4 mb-6 text-center">
+                <p className="font-medium">Waiting for sender to confirm delivery...</p>
+              </div>
+            )}
+
+            {/* Chat Interface */}
+            <div className="bg-white shadow-md p-6 mb-6">
+              <h3 className="text-h3 font-semibold mb-4">Chat with Sender</h3>
+              <ChatInterface deliveryId={activeDelivery.id} currentUserId={user.uid} />
+            </div>
+
+            {/* Cancel Button */}
+            {activeDelivery.status !== 'delivered' && (
+              <div className="text-center">
+                <button
+                  onClick={handleCancelDelivery}
+                  className="btn-outline px-8 py-3 bg-red-500 text-white hover:bg-red-600"
+                >
+                  Cancel Delivery
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            {/* Header */}
+            <div className="text-center mb-8">
+              <h1 className="text-h1 font-bold mb-4">Deliver and Get Rewards</h1>
+              <p className="text-lg text-gray-700">
+                Click the Find Delivery and Start Getting rewards
+              </p>
+            </div>
+
+            {/* Geolocation Error */}
+            {geoError && (
           <div className="mb-6 p-4 bg-red-100 border border-red-400 text-red-700 rounded-lg">
             <p className="font-medium">Location Error:</p>
             <p>{geoError}</p>
@@ -377,6 +483,8 @@ const DeliveryPartner = () => {
               Refresh
             </button>
           </div>
+        )}
+          </>
         )}
       </div>
     </div>
