@@ -1,0 +1,271 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { collection, addDoc } from 'firebase/firestore';
+import { db } from '../utils/firebase';
+import { useAuth } from '../contexts/AuthContext';
+import { calculateDistance } from '../utils/geocoding';
+import MapPicker from './MapPicker';
+
+const DeliveryRequestForm = () => {
+  const navigate = useNavigate();
+  const { user, userData } = useAuth();
+
+  const [formData, setFormData] = useState({
+    itemName: '',
+    phone: userData?.phone || '',
+    deliveryAmount: '',
+    timeLimit: '',
+  });
+
+  const [sourceLocation, setSourceLocation] = useState(null);
+  const [destinationLocation, setDestinationLocation] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [loading, setLoading] = useState(false);
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+    // Clear error when user starts typing
+    if (errors[name]) {
+      setErrors((prev) => ({
+        ...prev,
+        [name]: '',
+      }));
+    }
+  };
+
+  const validateForm = () => {
+    const newErrors = {};
+
+    if (!formData.itemName.trim()) {
+      newErrors.itemName = 'Item name is required';
+    }
+
+    if (!formData.phone) {
+      newErrors.phone = 'Phone number is required';
+    } else if (!/^\d{10}$/.test(formData.phone.replace(/\D/g, ''))) {
+      newErrors.phone = 'Phone number must be 10 digits';
+    }
+
+    if (!formData.deliveryAmount) {
+      newErrors.deliveryAmount = 'Delivery amount is required';
+    } else if (parseFloat(formData.deliveryAmount) <= 0) {
+      newErrors.deliveryAmount = 'Amount must be greater than 0';
+    }
+
+    if (!formData.timeLimit) {
+      newErrors.timeLimit = 'Time limit is required';
+    }
+
+    if (!sourceLocation) {
+      newErrors.source = 'Please select source location on map';
+    }
+
+    if (!destinationLocation) {
+      newErrors.destination = 'Please select destination location on map';
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    if (!validateForm()) {
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      // Calculate distance
+      const distance = calculateDistance(
+        sourceLocation.lat,
+        sourceLocation.lng,
+        destinationLocation.lat,
+        destinationLocation.lng
+      );
+
+      // Create delivery request
+      const deliveryData = {
+        senderId: user.uid,
+        senderName: userData.fullName,
+        senderPhone: formData.phone,
+        deliveryPartnerId: null,
+        partnerName: null,
+        partnerPhone: null,
+        itemName: formData.itemName,
+        sourceLocation: {
+          lat: sourceLocation.lat,
+          lng: sourceLocation.lng,
+          address: sourceLocation.address,
+        },
+        destinationLocation: {
+          lat: destinationLocation.lat,
+          lng: destinationLocation.lng,
+          address: destinationLocation.address,
+        },
+        distance,
+        deliveryAmount: parseFloat(formData.deliveryAmount),
+        agreedAmount: null,
+        timeLimit: formData.timeLimit,
+        status: 'pending',
+        itemPhotoUrl: null,
+        deliveryPhotoUrl: null,
+        rating: null,
+        feedback: null,
+        cancellationReason: null,
+        cancelledBy: null,
+        createdAt: new Date(),
+        acceptedAt: null,
+        verifiedAt: null,
+        deliveredAt: null,
+        completedAt: null,
+        cancelledAt: null,
+      };
+
+      const docRef = await addDoc(collection(db, 'deliveries'), deliveryData);
+      
+      // Navigate to sender page with the delivery ID
+      navigate(`/sender?deliveryId=${docRef.id}`);
+    } catch (error) {
+      console.error('Error creating delivery request:', error);
+      setErrors({ submit: 'Failed to create delivery request. Please try again.' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-3xl shadow-medium p-6 md:p-8">
+      <h2 className="text-h2 font-semibold mb-6">Find the Best Delivery-Partner</h2>
+
+      {errors.submit && (
+        <div className="mb-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded-lg text-sm">
+          {errors.submit}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <div className="grid md:grid-cols-2 gap-6">
+          {/* Left Column - Form Fields */}
+          <div className="space-y-4">
+            {/* Item Name */}
+            <div>
+              <label htmlFor="itemName" className="block text-sm font-medium mb-2">
+                Item Name
+              </label>
+              <input
+                type="text"
+                id="itemName"
+                name="itemName"
+                value={formData.itemName}
+                onChange={handleChange}
+                placeholder="Enter name"
+                className={`input-field ${errors.itemName ? 'border-red-500' : ''}`}
+              />
+              {errors.itemName && (
+                <p className="mt-1 text-sm text-red-600">{errors.itemName}</p>
+              )}
+            </div>
+
+            {/* Phone Number */}
+            <div>
+              <label htmlFor="phone" className="block text-sm font-medium mb-2">
+                Phone no
+              </label>
+              <input
+                type="tel"
+                id="phone"
+                name="phone"
+                value={formData.phone}
+                onChange={handleChange}
+                placeholder="Enter Phone no"
+                className={`input-field ${errors.phone ? 'border-red-500' : ''}`}
+              />
+              {errors.phone && (
+                <p className="mt-1 text-sm text-red-600">{errors.phone}</p>
+              )}
+            </div>
+
+            {/* Delivery Amount */}
+            <div>
+              <label htmlFor="deliveryAmount" className="block text-sm font-medium mb-2">
+                Delivery Amount
+              </label>
+              <input
+                type="number"
+                id="deliveryAmount"
+                name="deliveryAmount"
+                value={formData.deliveryAmount}
+                onChange={handleChange}
+                placeholder="Enter the amount > 30"
+                min="0"
+                step="0.01"
+                className={`input-field ${errors.deliveryAmount ? 'border-red-500' : ''}`}
+              />
+              {errors.deliveryAmount && (
+                <p className="mt-1 text-sm text-red-600">{errors.deliveryAmount}</p>
+              )}
+            </div>
+
+            {/* Time Limit */}
+            <div>
+              <label htmlFor="timeLimit" className="block text-sm font-medium mb-2">
+                Time
+              </label>
+              <input
+                type="text"
+                id="timeLimit"
+                name="timeLimit"
+                value={formData.timeLimit}
+                onChange={handleChange}
+                placeholder="In how much time do you want it get deliver"
+                className={`input-field ${errors.timeLimit ? 'border-red-500' : ''}`}
+              />
+              {errors.timeLimit && (
+                <p className="mt-1 text-sm text-red-600">{errors.timeLimit}</p>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column - Map */}
+          <div>
+            <label className="block text-sm font-medium mb-2">
+              Select Source and Destination
+            </label>
+            <MapPicker
+              sourceLocation={sourceLocation}
+              destinationLocation={destinationLocation}
+              onSourceSelect={setSourceLocation}
+              onDestinationSelect={setDestinationLocation}
+              height="450px"
+            />
+            {(errors.source || errors.destination) && (
+              <div className="mt-2 space-y-1">
+                {errors.source && <p className="text-sm text-red-600">{errors.source}</p>}
+                {errors.destination && <p className="text-sm text-red-600">{errors.destination}</p>}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Submit Button */}
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full btn-primary py-4 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {loading ? 'Creating Request...' : 'Find Delivery-Partner'}
+        </button>
+      </form>
+    </div>
+  );
+};
+
+export default DeliveryRequestForm;
+
