@@ -66,9 +66,8 @@ const DeliveryPartner = () => {
         partnerPhone: userData.phone,
       });
 
-      // Navigate to active delivery view (could be the same page with different view)
-      alert('Delivery accepted! Redirecting...');
-      // For now, refresh the page or update state
+      // Show confirmation and refresh nearby deliveries list
+      alert('Delivery accepted successfully!');
       await fetchNearbyDeliveries();
       setSelectedDelivery(null);
     } catch (error) {
