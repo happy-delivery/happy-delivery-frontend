@@ -94,7 +94,7 @@ const Signup = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4 py-8">
+    <div className="min-h-screen bg-gradient-to-br from-background via-background-light to-cream flex items-center justify-center px-4 py-8">
       <div className="max-w-md w-full">
         {/* Logo/Brand */}
         <div className="text-center mb-8">
@@ -103,7 +103,7 @@ const Signup = () => {
         </div>
 
         {/* Signup Form */}
-        <div className="bg-white rounded-3xl shadow-medium p-8">
+        <div className="bg-gradient-to-br from-white to-cream-light shadow-sm p-8 border border-gray-100">
           <h2 className="text-h2 font-semibold mb-6 text-center">Sign Up</h2>
 
           {apiError && (

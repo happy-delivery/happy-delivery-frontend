@@ -14,7 +14,7 @@ const Home = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-gradient-to-b from-background to-cream">
       <Navigation />
 
       {/* Hero Section */}
@@ -44,7 +44,7 @@ const Home = () => {
         </div>
 
         {/* Map Preview Section */}
-        <div className="bg-white rounded-3xl shadow-medium p-6 mb-12">
+        <div className="bg-gradient-to-br from-white to-cream shadow-sm p-6 mb-12 border border-gray-100">
           <div className="aspect-video bg-gray-200 rounded-2xl flex items-center justify-center">
             <div className="text-center">
               <svg
@@ -104,7 +104,7 @@ const Home = () => {
         {/* Features Section */}
         <div className="grid md:grid-cols-3 gap-8 mb-12">
           {/* Feature 1 */}
-          <div className="bg-cream rounded-2xl p-6 text-center">
+          <div className="bg-gradient-to-br from-cream-light to-cream p-6 text-center border border-gray-100">
             <div className="w-16 h-16 bg-primary-500 rounded-full flex items-center justify-center mx-auto mb-4">
               <svg
                 className="w-8 h-8 text-dark"
@@ -127,7 +127,7 @@ const Home = () => {
           </div>
 
           {/* Feature 2 */}
-          <div className="bg-cream rounded-2xl p-6 text-center">
+          <div className="bg-gradient-to-br from-cream-light to-cream p-6 text-center border border-gray-100">
             <div className="w-16 h-16 bg-primary-500 rounded-full flex items-center justify-center mx-auto mb-4">
               <svg
                 className="w-8 h-8 text-dark"
@@ -150,7 +150,7 @@ const Home = () => {
           </div>
 
           {/* Feature 3 */}
-          <div className="bg-cream rounded-2xl p-6 text-center">
+          <div className="bg-gradient-to-br from-cream-light to-cream p-6 text-center border border-gray-100">
             <div className="w-16 h-16 bg-primary-500 rounded-full flex items-center justify-center mx-auto mb-4">
               <svg
                 className="w-8 h-8 text-dark"

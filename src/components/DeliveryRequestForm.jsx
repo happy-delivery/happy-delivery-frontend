@@ -141,7 +141,7 @@ const DeliveryRequestForm = () => {
   };
 
   return (
-    <div className="bg-white rounded-3xl shadow-medium p-6 md:p-8">
+    <div className="bg-gradient-to-br from-white to-cream-light shadow-sm p-6 md:p-8 border border-gray-100">
       <h2 className="text-h2 font-semibold mb-6">Find the Best Delivery-Partner</h2>
 
       {errors.submit && (
