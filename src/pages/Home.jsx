@@ -45,7 +45,7 @@ const Home = () => {
 
         {/* Map Preview Section */}
         <div className="mb-12">
-          <div className="aspect-video rounded-lg overflow-hidden shadow-sm">
+          <div className="aspect-video rounded-xl overflow-hidden border-4 border-black">
             <img 
               src="/map.png" 
               alt="View live deliveries in your area" 
