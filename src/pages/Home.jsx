@@ -49,6 +49,7 @@ const Home = () => {
             src="/map.png" 
             alt="View live deliveries in your area" 
             className="w-full h-auto"
+            style={{ borderRadius: '15px' }}
           />
         </div>
 
