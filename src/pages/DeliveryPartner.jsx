@@ -1,8 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { collection, query, where, getDocs, doc, getDoc, updateDoc } from 'firebase/firestore';
+import { db } from '../utils/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import Navigation from '../components/Navigation';
 import DeliveryMap from '../components/DeliveryMap';
+import ImageUpload from '../components/ImageUpload';
+import ChatInterface from '../components/ChatInterface';
 import useGeolocation from '../hooks/useGeolocation';
 import api from '../utils/api';
 
@@ -13,9 +17,11 @@ const DeliveryPartner = () => {
 
   const [deliveries, setDeliveries] = useState([]);
   const [selectedDelivery, setSelectedDelivery] = useState(null);
+  const [activeDelivery, setActiveDelivery] = useState(null);
   const [loading, setLoading] = useState(false);
   const [finding, setFinding] = useState(false);
   const [acceptingId, setAcceptingId] = useState(null);
+  const [uploading, setUploading] = useState(false);
 
   // Update user location when geolocation changes
   useEffect(() => {
@@ -23,6 +29,37 @@ const DeliveryPartner = () => {
       updateUserLocation(geoLocation.lat, geoLocation.lng);
     }
   }, [geoLocation, user, updateUserLocation]);
+
+  // Check for active delivery (polling instead of real-time)
+  useEffect(() => {
+    if (!user) return;
+
+    const checkActiveDelivery = async () => {
+      try {
+        const deliveriesRef = collection(db, 'deliveries');
+        const q = query(
+          deliveriesRef,
+          where('deliveryPartnerId', '==', user.uid),
+          where('status', 'in', ['accepted', 'verified', 'in_transit', 'delivered'])
+        );
+        const querySnapshot = await getDocs(q);
+        
+        if (!querySnapshot.empty) {
+          const deliveryDoc = querySnapshot.docs[0];
+          setActiveDelivery({ id: deliveryDoc.id, ...deliveryDoc.data() });
+        } else {
+          setActiveDelivery(null);
+        }
+      } catch (error) {
+        console.error('Error checking active delivery:', error);
+      }
+    };
+
+    checkActiveDelivery();
+    const interval = setInterval(checkActiveDelivery, 10000); // Poll every 10 seconds
+
+    return () => clearInterval(interval);
+  }, [user]);
 
   // Fetch nearby deliveries
   const fetchNearbyDeliveries = async () => {
@@ -66,15 +103,104 @@ const DeliveryPartner = () => {
         partnerPhone: userData.phone,
       });
 
-      // Show confirmation and refresh nearby deliveries list
       alert('Delivery accepted successfully!');
-      await fetchNearbyDeliveries();
-      setSelectedDelivery(null);
+      // Refresh to show active delivery view
+      window.location.reload();
     } catch (error) {
       console.error('Error accepting delivery:', error);
       alert(error.response?.data?.error || 'Failed to accept delivery');
     } finally {
       setAcceptingId(null);
+    }
+  };
+
+  // Handle item photo upload and verification
+  const handleItemVerification = async (imageFile) => {
+    if (!activeDelivery) return;
+
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('image', imageFile);
+      formData.append('deliveryId', activeDelivery.id);
+      formData.append('type', 'item');
+
+      const response = await api.post('/api/deliveries/upload-image', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      const deliveryRef = doc(db, 'deliveries', activeDelivery.id);
+      await updateDoc(deliveryRef, {
+        itemPhotoUrl: response.data.imageUrl,
+      });
+
+      alert('Item photo uploaded! Waiting for sender verification...');
+      setActiveDelivery(prev => ({ ...prev, itemPhotoUrl: response.data.imageUrl }));
+    } catch (error) {
+      console.error('Error uploading item photo:', error);
+      alert('Failed to upload photo. Please try again.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // Handle delivery completion
+  const handleMarkDelivered = async (imageFile) => {
+    if (!activeDelivery) return;
+
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('image', imageFile);
+      formData.append('deliveryId', activeDelivery.id);
+      formData.append('type', 'delivery');
+
+      const response = await api.post('/api/deliveries/upload-image', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      const deliveryRef = doc(db, 'deliveries', activeDelivery.id);
+      await updateDoc(deliveryRef, {
+        deliveryPhotoUrl: response.data.imageUrl,
+        status: 'delivered',
+        deliveredAt: new Date(),
+      });
+
+      alert('Delivery marked as complete! Waiting for sender confirmation...');
+      setActiveDelivery(prev => ({ 
+        ...prev, 
+        deliveryPhotoUrl: response.data.imageUrl,
+        status: 'delivered'
+      }));
+    } catch (error) {
+      console.error('Error marking delivery:', error);
+      alert('Failed to mark delivery. Please try again.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // Handle cancellation
+  const handleCancelDelivery = async () => {
+    if (!activeDelivery) return;
+
+    const confirmed = window.confirm('Are you sure you want to cancel this delivery?');
+    if (!confirmed) return;
+
+    try {
+      const deliveryRef = doc(db, 'deliveries', activeDelivery.id);
+      await updateDoc(deliveryRef, {
+        status: 'cancelled',
+        cancelledBy: user.uid,
+        cancelledAt: new Date(),
+        cancellationReason: 'Cancelled by delivery partner',
+      });
+
+      alert('Delivery cancelled successfully');
+      window.location.reload();
+    } catch (error) {
+      console.error('Error cancelling delivery:', error);
+      alert('Failed to cancel delivery');
     }
   };
 
