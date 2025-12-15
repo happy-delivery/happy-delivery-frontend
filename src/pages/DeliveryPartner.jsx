@@ -39,7 +39,6 @@ const DeliveryPartner = () => {
           radius: 10, // 10 km radius
         },
       });
-
       setDeliveries(response.data.deliveries || []);
     } catch (error) {
       console.error('Error fetching deliveries:', error);
