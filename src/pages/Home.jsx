@@ -74,26 +74,28 @@ const Home = () => {
 
         {/* Active Deliveries Section */}
         {user && activeDeliveries.length > 0 && (
-          <div className="mb-12 bg-white border-2 border-primary shadow-md p-6">
-            <h2 className="text-h2 font-semibold mb-4">Your Active Deliveries</h2>
-            <div className="space-y-3">
+          <div className="mb-12 bg-primary p-6 shadow-lg">
+            <h2 className="text-h2 font-bold mb-6 text-center">Your Active Deliveries</h2>
+            <div className="space-y-4">
               {activeDeliveries.map((delivery) => (
                 <div 
                   key={delivery.id}
-                  className="flex items-center justify-between p-4 bg-cream hover:bg-primary-light transition-colors cursor-pointer border border-gray-200"
+                  className="flex items-center justify-between p-5 bg-white hover:shadow-md transition-all cursor-pointer border-l-4 border-button"
                   onClick={() => navigate(`/sender?deliveryId=${delivery.id}`)}
                 >
                   <div className="flex-1">
-                    <p className="font-semibold text-lg">{delivery.itemName}</p>
-                    <p className="text-sm text-gray-600">
-                      Status: <span className="font-medium capitalize">{delivery.status.replace('_', ' ')}</span>
-                    </p>
-                    <p className="text-sm text-gray-600">
-                      Amount: Rs. {delivery.deliveryAmount}
-                    </p>
+                    <p className="font-bold text-xl mb-2">{delivery.itemName}</p>
+                    <div className="flex gap-4 text-sm">
+                      <p className="text-gray-700">
+                        Status: <span className="font-semibold text-button capitalize">{delivery.status.replace('_', ' ')}</span>
+                      </p>
+                      <p className="text-gray-700">
+                        Amount: <span className="font-semibold text-button">Rs. {delivery.deliveryAmount}</span>
+                      </p>
+                    </div>
                   </div>
-                  <button className="btn-secondary px-4 py-2">
-                    View Details
+                  <button className="btn-primary px-6 py-3 font-medium">
+                    Track
                   </button>
                 </div>
               ))}
