@@ -39,14 +39,21 @@ const DeliveryPartner = () => {
         const deliveriesRef = collection(db, 'deliveries');
         const q = query(
           deliveriesRef,
-          where('deliveryPartnerId', '==', user.uid),
-          where('status', 'in', ['accepted', 'verified', 'in_transit', 'delivered'])
+          where('deliveryPartnerId', '==', user.uid)
         );
         const querySnapshot = await getDocs(q);
-        
+
         if (!querySnapshot.empty) {
-          const deliveryDoc = querySnapshot.docs[0];
-          setActiveDelivery({ id: deliveryDoc.id, ...deliveryDoc.data() });
+          // Filter in memory to avoid Firestore 'in' query/index issues
+          const docs = querySnapshot.docs
+            .map(d => ({ id: d.id, ...d.data() }))
+            .filter(d => ['accepted', 'verified', 'in_transit', 'delivered'].includes(d.status));
+
+          if (docs.length > 0) {
+            setActiveDelivery(docs[0]);
+          } else {
+            setActiveDelivery(null);
+          }
         } else {
           setActiveDelivery(null);
         }
