@@ -3,10 +3,10 @@ import { AuthProvider } from './contexts/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
+import Home from './pages/Home';
 import './styles/globals.css';
 
 // Placeholder components (to be created)
-const Home = () => <div className="min-h-screen bg-background"><h1>Home Page - Coming Soon</h1></div>;
 const DeliveryPartner = () => <div className="min-h-screen bg-background"><h1>Delivery Partner Page - Coming Soon</h1></div>;
 const Sender = () => <div className="min-h-screen bg-background"><h1>Sender Page - Coming Soon</h1></div>;
 const Rewards = () => <div className="min-h-screen bg-background"><h1>Rewards Page - Coming Soon</h1></div>;
