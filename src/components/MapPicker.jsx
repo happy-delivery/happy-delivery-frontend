@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { reverseGeocode } from '../utils/geocoding';
@@ -32,6 +32,17 @@ const destinationIcon = new L.Icon({
   shadowSize: [41, 41]
 });
 
+// Component to update map center when location changes
+const MapUpdater = ({ center }) => {
+  const map = useMap();
+  useEffect(() => {
+    if (center) {
+      map.setView([center.lat, center.lng], map.getZoom());
+    }
+  }, [center, map]);
+  return null;
+};
+
 // Component to handle map clicks
 const MapClickHandler = ({ onLocationSelect, pickingSource }) => {
   useMapEvents({
@@ -63,10 +74,12 @@ const MapPicker = ({
   );
 
   useEffect(() => {
-    if (sourceLocation && !center) {
+    if (center) {
+      setMapCenter(center);
+    } else if (sourceLocation) {
       setMapCenter(sourceLocation);
     }
-  }, [sourceLocation, center]);
+  }, [center, sourceLocation]);
 
   const handleLocationSelect = (location) => {
     if (pickingType === 'source') {
@@ -132,6 +145,8 @@ const MapPicker = ({
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
+          
+          <MapUpdater center={mapCenter} />
           
           <MapClickHandler 
             onLocationSelect={handleLocationSelect} 

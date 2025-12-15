@@ -1,5 +1,7 @@
-import { useRef } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { collection, query, where, getDocs } from 'firebase/firestore';
+import { db } from '../utils/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import Navigation from '../components/Navigation';
 import DeliveryRequestForm from '../components/DeliveryRequestForm';
@@ -8,10 +10,37 @@ const Home = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const formSectionRef = useRef(null);
+  const [activeDeliveries, setActiveDeliveries] = useState([]);
 
   const scrollToForm = () => {
     formSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
+
+  // Fetch active deliveries for the user
+  useEffect(() => {
+    const fetchActiveDeliveries = async () => {
+      if (!user) return;
+
+      try {
+        const deliveriesRef = collection(db, 'deliveries');
+        const q = query(
+          deliveriesRef,
+          where('senderId', '==', user.uid),
+          where('status', 'in', ['pending', 'accepted', 'verified', 'in_transit', 'delivered'])
+        );
+        const querySnapshot = await getDocs(q);
+        const deliveries = querySnapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        }));
+        setActiveDeliveries(deliveries);
+      } catch (error) {
+        console.error('Error fetching active deliveries:', error);
+      }
+    };
+
+    fetchActiveDeliveries();
+  }, [user]);
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-background to-cream">
@@ -42,6 +71,35 @@ const Home = () => {
             Find Delivery-Partner
           </button>
         </div>
+
+        {/* Active Deliveries Section */}
+        {user && activeDeliveries.length > 0 && (
+          <div className="mb-12 bg-white border-2 border-primary shadow-md p-6">
+            <h2 className="text-h2 font-semibold mb-4">Your Active Deliveries</h2>
+            <div className="space-y-3">
+              {activeDeliveries.map((delivery) => (
+                <div 
+                  key={delivery.id}
+                  className="flex items-center justify-between p-4 bg-cream hover:bg-primary-light transition-colors cursor-pointer border border-gray-200"
+                  onClick={() => navigate(`/sender?deliveryId=${delivery.id}`)}
+                >
+                  <div className="flex-1">
+                    <p className="font-semibold text-lg">{delivery.itemName}</p>
+                    <p className="text-sm text-gray-600">
+                      Status: <span className="font-medium capitalize">{delivery.status.replace('_', ' ')}</span>
+                    </p>
+                    <p className="text-sm text-gray-600">
+                      Amount: Rs. {delivery.deliveryAmount}
+                    </p>
+                  </div>
+                  <button className="btn-secondary px-4 py-2">
+                    View Details
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Map Preview Section */}
         <div className="mb-12">

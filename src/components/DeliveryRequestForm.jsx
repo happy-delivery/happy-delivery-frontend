@@ -5,10 +5,12 @@ import { db } from '../utils/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { calculateDistance } from '../utils/geocoding';
 import MapPicker from './MapPicker';
+import useGeolocation from '../hooks/useGeolocation';
 
 const DeliveryRequestForm = () => {
   const navigate = useNavigate();
   const { user, userData } = useAuth();
+  const { location: userLocation } = useGeolocation(false);
 
   const [formData, setFormData] = useState({
     itemName: '',
@@ -243,6 +245,7 @@ const DeliveryRequestForm = () => {
               destinationLocation={destinationLocation}
               onSourceSelect={setSourceLocation}
               onDestinationSelect={setDestinationLocation}
+              center={userLocation}
               height="450px"
             />
             {(errors.source || errors.destination) && (
