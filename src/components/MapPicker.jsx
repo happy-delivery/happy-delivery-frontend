@@ -32,14 +32,18 @@ const destinationIcon = new L.Icon({
   shadowSize: [41, 41]
 });
 
-// Component to update map center when location changes
+// Component to update map center ONLY on initial load
 const MapUpdater = ({ center }) => {
   const map = useMap();
+  const [hasInitialized, setHasInitialized] = useState(false);
+  
   useEffect(() => {
-    if (center) {
+    if (center && !hasInitialized) {
       map.setView([center.lat, center.lng], map.getZoom());
+      setHasInitialized(true);
     }
-  }, [center, map]);
+  }, [center, map, hasInitialized]);
+  
   return null;
 };
 
@@ -66,20 +70,12 @@ const MapPicker = ({
   height = '400px',
 }) => {
   const [pickingType, setPickingType] = useState(pickingSource ? 'source' : 'destination');
-  const [mapCenter, setMapCenter] = useState(
+  const [mapCenter] = useState(
     center || 
     sourceLocation || 
     { lat: parseFloat(process.env.REACT_APP_MAP_DEFAULT_LAT) || 28.6139, 
       lng: parseFloat(process.env.REACT_APP_MAP_DEFAULT_LNG) || 77.2090 }
   );
-
-  useEffect(() => {
-    if (center) {
-      setMapCenter(center);
-    } else if (sourceLocation) {
-      setMapCenter(sourceLocation);
-    }
-  }, [center, sourceLocation]);
 
   const handleLocationSelect = (location) => {
     if (pickingType === 'source') {
@@ -146,7 +142,7 @@ const MapPicker = ({
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
           
-          <MapUpdater center={mapCenter} />
+          <MapUpdater center={center} />
           
           <MapClickHandler 
             onLocationSelect={handleLocationSelect} 
