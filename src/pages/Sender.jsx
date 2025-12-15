@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { doc, getDoc, updateDoc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '../utils/firebase';
 import { useAuth } from '../contexts/AuthContext';
@@ -19,18 +19,19 @@ const Sender = () => {
   const [loading, setLoading] = useState(true);
   const [verifying, setVerifying] = useState(false);
 
-  // Listen to delivery updates in real-time
+  // Fetch delivery data (polling instead of real-time to save quota)
   useEffect(() => {
     if (!deliveryId) {
       navigate('/');
       return;
     }
 
-    const deliveryRef = doc(db, 'deliveries', deliveryId);
-    
-    const unsubscribe = onSnapshot(deliveryRef, (doc) => {
-      if (doc.exists()) {
-        const deliveryData = { id: doc.id, ...doc.data() };
+    const fetchDelivery = async () => {
+      const deliveryRef = doc(db, 'deliveries', deliveryId);
+      const docSnap = await getDoc(deliveryRef);
+      
+      if (docSnap.exists()) {
+        const deliveryData = { id: docSnap.id, ...docSnap.data() };
         setDelivery(deliveryData);
         setLoading(false);
 
@@ -43,9 +44,14 @@ const Sender = () => {
         alert('Delivery not found');
         navigate('/');
       }
-    });
+    };
 
-    return () => unsubscribe();
+    fetchDelivery();
+    
+    // Poll every 10 seconds instead of real-time
+    const interval = setInterval(fetchDelivery, 10000);
+
+    return () => clearInterval(interval);
   }, [deliveryId, user, navigate]);
 
   // Handle item verification

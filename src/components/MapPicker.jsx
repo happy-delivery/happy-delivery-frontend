@@ -115,17 +115,17 @@ const MapPicker = ({
       </div>
 
       {/* Selected Locations Display */}
-      <div className="text-sm space-y-2">
+      <div className="text-sm space-y-2 overflow-hidden">
         {sourceLocation && (
           <div className="p-2 bg-red-50 rounded border border-red-200">
-            <p className="font-medium text-red-800">Source:</p>
-            <p className="text-red-700 text-xs truncate">{sourceLocation.address}</p>
+            <p className="font-medium text-red-800 text-xs">Source:</p>
+            <p className="text-red-700 text-xs break-words overflow-hidden">{sourceLocation.address}</p>
           </div>
         )}
         {destinationLocation && (
           <div className="p-2 bg-blue-50 rounded border border-blue-200">
-            <p className="font-medium text-blue-800">Destination:</p>
-            <p className="text-blue-700 text-xs truncate">{destinationLocation.address}</p>
+            <p className="font-medium text-blue-800 text-xs">Destination:</p>
+            <p className="text-blue-700 text-xs break-words overflow-hidden">{destinationLocation.address}</p>
           </div>
         )}
       </div>
