@@ -29,9 +29,6 @@ export const reverseGeocode = async (lat, lng) => {
         format: 'json',
         addressdetails: 1,
       },
-      headers: {
-        'User-Agent': 'HappyDeliveryApp/1.0',
-      },
     });
 
     if (response.data) {
@@ -61,9 +58,6 @@ export const forwardGeocode = async (address) => {
         format: 'json',
         addressdetails: 1,
         limit: 5,
-      },
-      headers: {
-        'User-Agent': 'HappyDeliveryApp/1.0',
       },
     });
 
