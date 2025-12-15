@@ -142,7 +142,7 @@ const DeliveryRequestForm = () => {
 
   return (
     <div className="bg-gradient-to-br from-white to-cream-light shadow-sm p-6 md:p-8 border border-gray-100">
-      <h2 className="text-h2 font-semibold mb-6">Find the Best Delivery-Partner</h2>
+      <h2 className="text-h2 font-semibold mb-6">Find Delivery-Partner</h2>
 
       {errors.submit && (
         <div className="mb-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded-lg text-sm">
@@ -156,7 +156,7 @@ const DeliveryRequestForm = () => {
           <div className="space-y-4">
             {/* Item Name */}
             <div>
-              <label htmlFor="itemName" className="block text-sm font-medium mb-2">
+              <label htmlFor="itemName" className="block text-xs font-normal mb-2 text-gray-600">
                 Item Name
               </label>
               <input
@@ -175,7 +175,7 @@ const DeliveryRequestForm = () => {
 
             {/* Phone Number */}
             <div>
-              <label htmlFor="phone" className="block text-sm font-medium mb-2">
+              <label htmlFor="phone" className="block text-xs font-normal mb-2 text-gray-600">
                 Phone no
               </label>
               <input
@@ -194,7 +194,7 @@ const DeliveryRequestForm = () => {
 
             {/* Delivery Amount */}
             <div>
-              <label htmlFor="deliveryAmount" className="block text-sm font-medium mb-2">
+              <label htmlFor="deliveryAmount" className="block text-xs font-normal mb-2 text-gray-600">
                 Delivery Amount
               </label>
               <input
@@ -215,7 +215,7 @@ const DeliveryRequestForm = () => {
 
             {/* Time Limit */}
             <div>
-              <label htmlFor="timeLimit" className="block text-sm font-medium mb-2">
+              <label htmlFor="timeLimit" className="block text-xs font-normal mb-2 text-gray-600">
                 Time
               </label>
               <input
@@ -235,7 +235,7 @@ const DeliveryRequestForm = () => {
 
           {/* Right Column - Map */}
           <div>
-            <label className="block text-sm font-medium mb-2">
+            <label className="block text-xs font-normal mb-2 text-gray-600">
               Select Source and Destination
             </label>
             <MapPicker

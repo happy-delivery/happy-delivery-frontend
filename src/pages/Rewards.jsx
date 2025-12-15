@@ -110,7 +110,7 @@ const Rewards = () => {
       </div>
 
       {/* Footer */}
-      <div className="bg-primary-500 py-16 mt-16">
+      <div className="bg-gradient-to-r from-primary-300 via-primary-400 to-primary-300 py-16 mt-16">
         <div className="max-w-7xl mx-auto px-4 text-center">
           <h1 className="text-6xl md:text-8xl font-bold text-dark">HAPPY Delivery</h1>
         </div>

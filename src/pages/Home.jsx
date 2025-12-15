@@ -104,8 +104,8 @@ const Home = () => {
         {/* Features Section */}
         <div className="grid md:grid-cols-3 gap-8 mb-12">
           {/* Feature 1 */}
-          <div className="bg-gradient-to-br from-cream-light to-cream p-6 text-center border border-gray-100">
-            <div className="w-16 h-16 bg-primary-500 rounded-full flex items-center justify-center mx-auto mb-4">
+          <div className="bg-white p-6 text-center border border-gray-100 shadow-sm">
+            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
               <svg
                 className="w-8 h-8 text-dark"
                 fill="none"
@@ -127,8 +127,8 @@ const Home = () => {
           </div>
 
           {/* Feature 2 */}
-          <div className="bg-gradient-to-br from-cream-light to-cream p-6 text-center border border-gray-100">
-            <div className="w-16 h-16 bg-primary-500 rounded-full flex items-center justify-center mx-auto mb-4">
+          <div className="bg-white p-6 text-center border border-gray-100 shadow-sm">
+            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
               <svg
                 className="w-8 h-8 text-dark"
                 fill="none"
@@ -150,8 +150,8 @@ const Home = () => {
           </div>
 
           {/* Feature 3 */}
-          <div className="bg-gradient-to-br from-cream-light to-cream p-6 text-center border border-gray-100">
-            <div className="w-16 h-16 bg-primary-500 rounded-full flex items-center justify-center mx-auto mb-4">
+          <div className="bg-white p-6 text-center border border-gray-100 shadow-sm">
+            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
               <svg
                 className="w-8 h-8 text-dark"
                 fill="none"
@@ -174,7 +174,7 @@ const Home = () => {
         </div>
 
         {/* CTA Section */}
-        <div className="bg-primary-500 rounded-3xl p-12 text-center">
+        <div className="bg-cream p-12 text-center border border-gray-200">
           <h2 className="text-h1 font-bold mb-4">
             Ready to operationalize your sustainability goals?
           </h2>
@@ -188,7 +188,7 @@ const Home = () => {
       </div>
 
       {/* Footer with Brand */}
-      <div className="bg-primary-500 py-16">
+      <div className="bg-gradient-to-r from-primary-300 via-primary-400 to-primary-300 py-16">
         <div className="max-w-7xl mx-auto px-4 text-center">
           <h1 className="text-6xl md:text-8xl font-bold text-dark">HAPPY Delivery</h1>
         </div>
