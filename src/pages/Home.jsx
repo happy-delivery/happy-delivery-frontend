@@ -44,8 +44,8 @@ const Home = () => {
         </div>
 
         {/* Map Preview Section */}
-        <div className="bg-gradient-to-br from-white to-cream shadow-sm p-6 mb-12 border border-gray-100">
-          <div className="aspect-video rounded-2xl overflow-hidden">
+        <div className="mb-12">
+          <div className="aspect-video rounded-lg overflow-hidden shadow-sm">
             <img 
               src="/map.png" 
               alt="View live deliveries in your area" 
