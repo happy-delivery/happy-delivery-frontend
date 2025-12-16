@@ -30,7 +30,7 @@ const DeliveryPartner = () => {
     }
   }, [geoLocation, user, updateUserLocation]);
 
-  // Check for active delivery - optimized polling (only when page is visible)
+  // Check for active delivery - battery-optimized polling
   useEffect(() => {
     if (!user) return;
 
@@ -61,8 +61,8 @@ const DeliveryPartner = () => {
     };
 
     checkActiveDelivery();
-    // Reduced from 10s to 20s to save battery
-    const interval = setInterval(checkActiveDelivery, 20000);
+    // Poll every 30 seconds instead of 10 to save battery
+    const interval = setInterval(checkActiveDelivery, 30000);
     
     // Check immediately when page becomes visible
     const handleVisibilityChange = () => {
