@@ -98,9 +98,9 @@ export const AuthProvider = ({ children }) => {
   // Load user data from database
   const loadUserData = async (userId) => {
     try {
-      // Set a timeout for the database call
+      // Set a longer timeout for the database call (15 seconds)
       const timeoutPromise = new Promise((_, reject) => 
-        setTimeout(() => reject(new Error('Database query timeout')), 5000)
+        setTimeout(() => reject(new Error('Database query timeout')), 15000)
       );
       
       const userData = await Promise.race([
@@ -110,10 +110,35 @@ export const AuthProvider = ({ children }) => {
       
       if (userData) {
         setUserData(userData);
+      } else {
+        // If user profile doesn't exist, try to create it
+        console.warn('User profile not found, attempting to create...');
+        try {
+          const { data: { user: authUser } } = await supabase.auth.getUser();
+          if (authUser) {
+            const newProfile = await db.users.create({
+              id: userId,
+              email: authUser.email || '',
+              full_name: authUser.user_metadata?.full_name || 'User',
+              phone: authUser.user_metadata?.phone || null,
+              reward_points: 0,
+              total_deliveries: 0,
+              total_requests: 0,
+              rating: 0,
+            });
+            if (newProfile) {
+              setUserData(newProfile);
+            }
+          }
+        } catch (createErr) {
+          console.error('Failed to create user profile in loadUserData:', createErr);
+          // Don't throw - user might not have permission, that's okay
+        }
       }
     } catch (err) {
       console.error('Error fetching user data:', err);
       // User might not exist yet, that's okay - don't throw, just log
+      // Don't set loading to false here - let the timeout handle it
     }
   };
 

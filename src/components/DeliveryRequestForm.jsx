@@ -139,17 +139,37 @@ const DeliveryRequestForm = () => {
         try {
           const { data: { user: authUser } } = await supabase.auth.getUser();
           if (authUser) {
-            userProfile = await db.users.create({
-              id: userId,
-              email: authUser.email || user.email,
-              full_name: authUser.user_metadata?.full_name || 'User',
-              phone: authUser.user_metadata?.phone || null,
-              reward_points: 0,
-              total_deliveries: 0,
-              total_requests: 0,
-              rating: 0,
-            });
-            console.log('User profile created successfully');
+            // Try to create user profile - if it fails due to RLS, that's okay, the trigger should handle it
+            try {
+              userProfile = await db.users.create({
+                id: userId,
+                email: authUser.email || user.email || '',
+                full_name: authUser.user_metadata?.full_name || user.user_metadata?.full_name || 'User',
+                phone: authUser.user_metadata?.phone || user.user_metadata?.phone || null,
+                reward_points: 0,
+                total_deliveries: 0,
+                total_requests: 0,
+                rating: 0,
+              });
+              console.log('User profile created successfully');
+            } catch (createErr) {
+              // If creation fails, wait a bit and retry fetching (trigger might have created it)
+              console.warn('Profile creation failed, waiting for trigger...', createErr);
+              await new Promise(resolve => setTimeout(resolve, 1000));
+              try {
+                userProfile = await db.users.get(userId);
+                if (userProfile) {
+                  console.log('User profile found after wait');
+                } else {
+                  throw new Error('User profile still not found after creation attempt');
+                }
+              } catch (retryErr) {
+                console.error('Failed to fetch user profile after retry:', retryErr);
+                throw new Error('User profile not found. Please try logging out and logging back in, or contact support.');
+              }
+            }
+          } else {
+            throw new Error('Unable to get auth user data');
           }
         } catch (createErr) {
           console.error('Failed to create user profile:', createErr);

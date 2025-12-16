@@ -211,23 +211,33 @@ const DeliveryPartner = () => {
   const handleCancelDelivery = async () => {
     if (!activeDelivery || !user) return;
 
-    const confirmed = window.confirm('Are you sure you want to cancel this delivery?');
+    // Determine cancellation message based on status
+    let message = 'Are you sure you want to cancel this delivery?';
+    if (activeDelivery.status === 'verified' || activeDelivery.status === 'in_transit') {
+      message = 'Item verification is complete. Emergency cancellation may cause disputes. Are you sure you want to cancel?';
+    }
+
+    const confirmed = window.confirm(message);
     if (!confirmed) return;
 
     try {
-      await db.deliveries.update(activeDelivery.id, {
-        status: 'cancelled',
-        cancelled_by: user.id,
-        cancelled_at: new Date().toISOString(),
-        cancellation_reason: 'Cancelled by delivery partner',
+      // Use API endpoint for cancellation to ensure proper RLS handling
+      const response = await api.post(`/deliveries/${activeDelivery.id}/cancel`, {
+        reason: activeDelivery.status === 'verified' || activeDelivery.status === 'in_transit' 
+          ? 'Emergency cancellation by delivery partner' 
+          : 'Cancelled by delivery partner',
       });
 
-      alert('Delivery cancelled successfully');
-      setActiveDelivery(null);
-      await fetchNearbyDeliveries();
+      if (response.data) {
+        alert('Delivery cancelled successfully');
+        setActiveDelivery(null);
+        // Refresh nearby deliveries to show this one again if it was pending
+        await fetchNearbyDeliveries();
+      }
     } catch (error) {
       console.error('Error cancelling delivery:', error);
-      alert('Failed to cancel delivery');
+      const errorMessage = error.response?.data?.error || error.message || 'Failed to cancel delivery';
+      alert(`Failed to cancel delivery: ${errorMessage}`);
     }
   };
 
