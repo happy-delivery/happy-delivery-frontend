@@ -97,14 +97,27 @@ const DeliveryRequestForm = () => {
       }
 
       // Get current session to ensure token is fresh
-      const { data: { session } } = await supabase.auth.getSession();
+      let { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      
+      // If no session, try to refresh
       if (!session || !session.user) {
-        throw new Error('Session expired. Please login again.');
+        console.warn('No session found, attempting to refresh...');
+        const { data: { session: refreshedSession }, error: refreshError } = await supabase.auth.refreshSession();
+        if (refreshError || !refreshedSession) {
+          throw new Error('Session expired. Please login again.');
+        }
+        session = refreshedSession;
+      }
+
+      // Double-check we have a valid user ID
+      const userId = session.user.id || user.id;
+      if (!userId) {
+        throw new Error('Unable to get user ID. Please login again.');
       }
 
       // Create delivery request
       const deliveryData = {
-        sender_id: session.user.id, // Use session user ID to ensure it matches auth.uid()
+        sender_id: userId, // Use session user ID to ensure it matches auth.uid()
         delivery_partner_id: null,
         item_name: formData.itemName,
         phone: formData.phone,
