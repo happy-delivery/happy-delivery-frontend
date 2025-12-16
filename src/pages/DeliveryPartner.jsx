@@ -109,7 +109,7 @@ const DeliveryPartner = () => {
     }
   };
 
-  // Handle item photo upload and verification (via backend -> Cloudinary)
+  // Handle item photo upload and verification (via backend -> Supabase Storage)
   const handleItemVerification = async (imageFile) => {
     if (!activeDelivery) return;
 
@@ -154,7 +154,7 @@ const DeliveryPartner = () => {
     }
   };
 
-  // Handle delivery completion (proof photo via backend -> Cloudinary)
+  // Handle delivery completion (proof photo via backend -> Supabase Storage)
   const handleMarkDelivered = async (imageFile) => {
     if (!activeDelivery) return;
 
