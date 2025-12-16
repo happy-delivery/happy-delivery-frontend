@@ -63,6 +63,9 @@ export const AuthProvider = ({ children }) => {
 
   // Sign up function
   const signup = async (email, password, fullName, phone) => {
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'AuthContext.jsx:65',message:'signup entry',data:{email,hasFullName:!!fullName,hasPhone:!!phone},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+    // #endregion
     try {
       setError(null);
       setLoading(true);
@@ -79,6 +82,10 @@ export const AuthProvider = ({ children }) => {
         },
       });
 
+      // #region agent log
+      fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'AuthContext.jsx:80',message:'signup auth result',data:{hasUser:!!authData.user,userId:authData.user?.id,errorCode:authError?.code,errorMessage:authError?.message,emailConfirmed:authData.user?.email_confirmed_at},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+      // #endregion
+
       if (authError) throw authError;
       if (!authData.user) throw new Error('Failed to create user');
 
@@ -86,14 +93,26 @@ export const AuthProvider = ({ children }) => {
       // Wait and retry fetching the user profile (trigger may take a moment)
       let createdUser = null;
       for (let i = 0; i < 5; i++) {
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'AuthContext.jsx:88',message:'signup profile fetch attempt',data:{attempt:i+1,userId:authData.user.id},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
+        // #endregion
         await new Promise(resolve => setTimeout(resolve, 500));
         try {
           createdUser = await db.users.get(authData.user.id);
+          // #region agent log
+          fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'AuthContext.jsx:92',message:'signup profile found',data:{attempt:i+1,hasUser:!!createdUser,userId:authData.user.id},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
+          // #endregion
           break;
         } catch (err) {
+          // #region agent log
+          fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'AuthContext.jsx:94',message:'signup profile fetch error',data:{attempt:i+1,errorMessage:err.message,errorCode:err.code,userId:authData.user.id},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
+          // #endregion
           if (i === 4) {
             // Last attempt failed, create profile manually as fallback
             console.warn('Trigger did not create profile, creating manually');
+            // #region agent log
+            fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'AuthContext.jsx:97',message:'signup manual profile create',data:{userId:authData.user.id},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
+            // #endregion
             try {
               createdUser = await db.users.create({
                 id: authData.user.id,
@@ -105,8 +124,14 @@ export const AuthProvider = ({ children }) => {
                 total_requests: 0,
                 rating: 0,
               });
+              // #region agent log
+              fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'AuthContext.jsx:108',message:'signup manual create success',data:{userId:authData.user.id},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
+              // #endregion
             } catch (createErr) {
               console.error('Failed to create user profile:', createErr);
+              // #region agent log
+              fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'AuthContext.jsx:110',message:'signup manual create failed',data:{userId:authData.user.id,errorMessage:createErr.message,errorCode:createErr.code},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
+              // #endregion
               // Set basic data anyway
               createdUser = {
                 id: authData.user.id,
@@ -141,6 +166,9 @@ export const AuthProvider = ({ children }) => {
 
   // Login function
   const login = async (email, password) => {
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'AuthContext.jsx:143',message:'login entry',data:{email},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+    // #endregion
     try {
       setError(null);
       setLoading(true);
@@ -150,9 +178,16 @@ export const AuthProvider = ({ children }) => {
         password,
       });
 
+      // #region agent log
+      fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'AuthContext.jsx:151',message:'login auth result',data:{hasUser:!!authData.user,userId:authData.user?.id,errorCode:authError?.code,errorMessage:authError?.message,hasSession:!!authData.session,emailConfirmed:authData.user?.email_confirmed_at},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+      // #endregion
+
       if (authError) {
         // Handle email not confirmed error
         if (authError.message.includes('Email not confirmed') || authError.message.includes('email_not_confirmed')) {
+          // #region agent log
+          fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'AuthContext.jsx:155',message:'login email not confirmed',data:{email},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+          // #endregion
           throw new Error('Please check your email and click the confirmation link before logging in. If you did not receive an email, please sign up again.');
         }
         throw authError;

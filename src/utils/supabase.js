@@ -3,6 +3,10 @@ import { createClient } from '@supabase/supabase-js';
 const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
 const supabaseAnonKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
 
+// #region agent log
+fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'supabase.js:3',message:'Supabase env check',data:{hasUrl:!!supabaseUrl,hasKey:!!supabaseAnonKey,urlLength:supabaseUrl?.length||0},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
+// #endregion
+
 if (!supabaseUrl || !supabaseAnonKey) {
   throw new Error('Missing Supabase environment variables. Please check your .env file.');
 }
@@ -18,25 +22,41 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   },
 });
 
+// #region agent log
+fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'supabase.js:19',message:'Supabase client created',data:{url:supabaseUrl?.substring(0,20)+'...'},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'E'})}).catch(()=>{});
+// #endregion
+
 // Database helper functions
 export const db = {
   // Users
   users: {
     get: async (userId) => {
+      // #region agent log
+      fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'supabase.js:25',message:'users.get entry',data:{userId},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
+      // #endregion
       const { data, error } = await supabase
         .from('users')
         .select('*')
         .eq('id', userId)
         .maybeSingle(); // Use maybeSingle() to return null instead of error if not found
+      // #region agent log
+      fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'supabase.js:31',message:'users.get result',data:{hasData:!!data,errorCode:error?.code,errorMessage:error?.message,userId},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
+      // #endregion
       if (error && error.code !== 'PGRST116') throw error; // PGRST116 = no rows returned
       return data;
     },
     create: async (userData) => {
+      // #region agent log
+      fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'supabase.js:34',message:'users.create entry',data:{userId:userData.id,email:userData.email},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
+      // #endregion
       const { data, error } = await supabase
         .from('users')
         .insert(userData)
         .select()
         .single();
+      // #region agent log
+      fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'supabase.js:40',message:'users.create result',data:{hasData:!!data,errorCode:error?.code,errorMessage:error?.message,userId:userData.id},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
+      // #endregion
       if (error) throw error;
       return data;
     },
@@ -63,11 +83,17 @@ export const db = {
       return data;
     },
     create: async (deliveryData) => {
+      // #region agent log
+      fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'supabase.js:65',message:'deliveries.create entry',data:{senderId:deliveryData.sender_id,itemName:deliveryData.item_name},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'D'})}).catch(()=>{});
+      // #endregion
       const { data, error } = await supabase
         .from('deliveries')
         .insert(deliveryData)
         .select()
         .single();
+      // #region agent log
+      fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'supabase.js:71',message:'deliveries.create result',data:{hasData:!!data,errorCode:error?.code,errorMessage:error?.message,senderId:deliveryData.sender_id},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'D'})}).catch(()=>{});
+      // #endregion
       if (error) throw error;
       return data;
     },
