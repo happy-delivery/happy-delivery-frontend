@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { collection, query, where, getDocs, doc, updateDoc } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { db, storage } from '../utils/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import Navigation from '../components/Navigation';
 import DeliveryMap from '../components/DeliveryMap';
@@ -123,66 +124,58 @@ const DeliveryPartner = () => {
     }
   };
 
-  // Handle item photo upload and verification
+  // Handle item photo upload and verification (direct to Firebase Storage)
   const handleItemVerification = async (imageFile) => {
     if (!activeDelivery) return;
 
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('image', imageFile);
-      formData.append('deliveryId', activeDelivery.id);
-      formData.append('type', 'item');
-
-      const response = await api.post('/api/deliveries/upload-image', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      const filePath = `deliveries/${activeDelivery.id}/item_${Date.now()}.jpg`;
+      const storageRef = ref(storage, filePath);
+      await uploadBytes(storageRef, imageFile);
+      const imageUrl = await getDownloadURL(storageRef);
 
       const deliveryRef = doc(db, 'deliveries', activeDelivery.id);
       await updateDoc(deliveryRef, {
-        itemPhotoUrl: response.data.imageUrl,
+        itemPhotoUrl: imageUrl,
       });
 
-      alert('Item photo uploaded! Waiting for sender verification...');
+      alert('Item photo uploaded. Waiting for sender verification.');
       setActiveDelivery((prev) =>
-        prev ? { ...prev, itemPhotoUrl: response.data.imageUrl } : prev
+        prev ? { ...prev, itemPhotoUrl: imageUrl } : prev
       );
     } catch (error) {
       console.error('Error uploading item photo:', error);
-      alert(error.response?.data?.error || 'Failed to upload photo. Please try again.');
+      alert('Failed to upload photo. Please try again.');
     } finally {
       setUploading(false);
     }
   };
 
-  // Handle delivery completion (proof photo)
+  // Handle delivery completion (proof photo, direct to Firebase Storage)
   const handleMarkDelivered = async (imageFile) => {
     if (!activeDelivery) return;
 
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('image', imageFile);
-      formData.append('deliveryId', activeDelivery.id);
-      formData.append('type', 'delivery');
-
-      const response = await api.post('/api/deliveries/upload-image', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      const filePath = `deliveries/${activeDelivery.id}/delivery_${Date.now()}.jpg`;
+      const storageRef = ref(storage, filePath);
+      await uploadBytes(storageRef, imageFile);
+      const imageUrl = await getDownloadURL(storageRef);
 
       const deliveryRef = doc(db, 'deliveries', activeDelivery.id);
       await updateDoc(deliveryRef, {
-        deliveryPhotoUrl: response.data.imageUrl,
+        deliveryPhotoUrl: imageUrl,
         status: 'delivered',
         deliveredAt: new Date(),
       });
 
-      alert('Delivery marked as complete! Waiting for sender confirmation...');
+      alert('Delivery proof uploaded. Waiting for sender confirmation.');
       setActiveDelivery((prev) =>
         prev
           ? {
               ...prev,
-              deliveryPhotoUrl: response.data.imageUrl,
+              deliveryPhotoUrl: imageUrl,
               status: 'delivered',
             }
           : prev
