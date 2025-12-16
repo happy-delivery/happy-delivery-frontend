@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, query, where, getDocs, doc, updateDoc } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { db } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import Navigation from '../components/Navigation';
 import DeliveryMap from '../components/DeliveryMap';
@@ -36,22 +35,11 @@ const DeliveryPartner = () => {
 
     const checkActiveDelivery = async () => {
       try {
-        const deliveriesRef = collection(db, 'deliveries');
-        const q = query(deliveriesRef, where('deliveryPartnerId', '==', user.uid));
-        const snapshot = await getDocs(q);
-
-        let current = null;
-        snapshot.forEach((docSnap) => {
-          const data = { id: docSnap.id, ...docSnap.data() };
-          if (
-            ['accepted', 'verified', 'in_transit', 'delivered'].includes(data.status) &&
-            !current
-          ) {
-            current = data;
-          }
-        });
-
-        setActiveDelivery(current);
+        const deliveries = await db.deliveries.getActiveByPartner(user.id);
+        const current = deliveries.find(d => 
+          ['accepted', 'picked_up', 'in_transit', 'delivered'].includes(d.status)
+        );
+        setActiveDelivery(current || null);
       } catch (error) {
         console.error('Error checking active delivery:', error);
       }
@@ -110,9 +98,7 @@ const DeliveryPartner = () => {
         ...delivery,
         id: delivery.id,
         status: 'accepted',
-        deliveryPartnerId: user.uid,
-        partnerName: userData.fullName,
-        partnerPhone: userData.phone,
+        delivery_partner_id: user.id,
       });
       setSelectedDelivery(null);
     } catch (error) {
@@ -153,13 +139,12 @@ const DeliveryPartner = () => {
 
       const imageUrl = response.data.imageUrl;
 
-      const deliveryRef = doc(db, 'deliveries', activeDelivery.id);
-      await updateDoc(deliveryRef, {
-        itemPhotoUrl: imageUrl,
+      await db.deliveries.update(activeDelivery.id, {
+        item_photo_url: imageUrl,
       });
 
       alert('Item photo uploaded successfully! Waiting for sender verification.');
-      setActiveDelivery((prev) => (prev ? { ...prev, itemPhotoUrl: imageUrl } : prev));
+      setActiveDelivery((prev) => (prev ? { ...prev, item_photo_url: imageUrl } : prev));
     } catch (error) {
       console.error('Error uploading item photo:', error);
       const errorMessage = error.response?.data?.error || error.message || 'Failed to upload photo. Please check your connection and try again.';
@@ -199,11 +184,10 @@ const DeliveryPartner = () => {
 
       const imageUrl = response.data.imageUrl;
 
-      const deliveryRef = doc(db, 'deliveries', activeDelivery.id);
-      await updateDoc(deliveryRef, {
-        deliveryPhotoUrl: imageUrl,
+      await db.deliveries.update(activeDelivery.id, {
+        delivery_photo_url: imageUrl,
         status: 'delivered',
-        deliveredAt: new Date(),
+        delivered_at: new Date().toISOString(),
       });
 
       alert('Delivery proof uploaded successfully! Waiting for sender confirmation.');
@@ -211,7 +195,7 @@ const DeliveryPartner = () => {
         prev
           ? {
               ...prev,
-              deliveryPhotoUrl: imageUrl,
+              delivery_photo_url: imageUrl,
               status: 'delivered',
             }
           : prev
@@ -233,12 +217,11 @@ const DeliveryPartner = () => {
     if (!confirmed) return;
 
     try {
-      const deliveryRef = doc(db, 'deliveries', activeDelivery.id);
-      await updateDoc(deliveryRef, {
+      await db.deliveries.update(activeDelivery.id, {
         status: 'cancelled',
-        cancelledBy: user.uid,
-        cancelledAt: new Date(),
-        cancellationReason: 'Cancelled by delivery partner',
+        cancelled_by: user.id,
+        cancelled_at: new Date().toISOString(),
+        cancellation_reason: 'Cancelled by delivery partner',
       });
 
       alert('Delivery cancelled successfully');
@@ -270,13 +253,13 @@ const DeliveryPartner = () => {
               <div className="space-y-3">
                 <div>
                   <p className="text-sm text-gray-600">Item:</p>
-                  <p className="text-lg font-bold">{activeDelivery.itemName}</p>
+                  <p className="text-lg font-bold">{activeDelivery.item_name}</p>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <p className="text-sm text-gray-600">Amount:</p>
                     <p className="text-lg font-bold text-primary-600">
-                      Rs. {activeDelivery.agreedAmount || activeDelivery.deliveryAmount}
+                      Rs. {activeDelivery.delivery_amount}
                     </p>
                   </div>
                   <div>
@@ -286,23 +269,23 @@ const DeliveryPartner = () => {
                 </div>
                 <div>
                   <p className="text-sm text-gray-600">Pickup Location:</p>
-                  <p className="text-sm break-words">{activeDelivery.sourceLocation?.address}</p>
+                  <p className="text-sm break-words">{activeDelivery.source_address}</p>
                 </div>
                 <div>
                   <p className="text-sm text-gray-600">Delivery Location:</p>
                   <p className="text-sm break-words">
-                    {activeDelivery.destinationLocation?.address}
+                    {activeDelivery.destination_address}
                   </p>
                 </div>
                 <div>
                   <p className="text-sm text-gray-600">Sender Contact:</p>
-                  <p className="text-lg">{activeDelivery.senderPhone}</p>
+                  <p className="text-lg">{activeDelivery.phone}</p>
                 </div>
               </div>
             </div>
 
             {/* Item Verification (only if accepted and no item photo yet) */}
-            {activeDelivery.status === 'accepted' && !activeDelivery.itemPhotoUrl && (
+            {activeDelivery.status === 'accepted' && !activeDelivery.item_photo_url && (
               <div className="bg-white rounded-3xl shadow-medium p-6 mb-6">
                 <h3 className="text-h3 font-semibold mb-4">Step 1: Verify Item at Pickup</h3>
                 <p className="text-sm text-gray-600 mb-4">
@@ -320,7 +303,7 @@ const DeliveryPartner = () => {
             )}
 
             {/* Waiting for sender verification */}
-            {activeDelivery.status === 'accepted' && activeDelivery.itemPhotoUrl && (
+            {activeDelivery.status === 'accepted' && activeDelivery.item_photo_url && (
               <div className="bg-primary-light p-4 mb-6 rounded-2xl text-center">
                 <p className="font-medium">
                   Item photo uploaded. Waiting for sender to verify the item...
@@ -329,7 +312,7 @@ const DeliveryPartner = () => {
             )}
 
             {/* Deliver Item (only if verified and no delivery proof yet) */}
-            {activeDelivery.status === 'verified' && !activeDelivery.deliveryPhotoUrl && (
+            {activeDelivery.status === 'picked_up' && !activeDelivery.delivery_photo_url && (
               <div className="bg-white rounded-3xl shadow-medium p-6 mb-6">
                 <h3 className="text-h3 font-semibold mb-4">Step 2: Deliver Item</h3>
                 <p className="text-sm text-gray-600 mb-4">
@@ -446,7 +429,7 @@ const DeliveryPartner = () => {
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Item Name
                     </label>
-                    <p className="text-lg font-semibold">{selectedDelivery.itemName}</p>
+                    <p className="text-lg font-semibold">{selectedDelivery.item_name}</p>
                   </div>
 
                   <div className="grid md:grid-cols-2 gap-4">
@@ -461,7 +444,7 @@ const DeliveryPartner = () => {
                         Payment
                       </label>
                       <p className="text-lg font-semibold text-primary-600">
-                        Rs. {selectedDelivery.deliveryAmount}
+                        Rs. {selectedDelivery.delivery_amount}
                       </p>
                     </div>
                   </div>
@@ -470,7 +453,7 @@ const DeliveryPartner = () => {
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Time Limit
                     </label>
-                    <p className="text-lg">{selectedDelivery.timeLimit}</p>
+                    <p className="text-lg">{selectedDelivery.time_limit} minutes</p>
                   </div>
 
                   <div>
@@ -478,7 +461,7 @@ const DeliveryPartner = () => {
                       Pickup Location
                     </label>
                     <p className="text-sm text-gray-600">
-                      {selectedDelivery.sourceLocation.address}
+                      {selectedDelivery.source_address}
                     </p>
                   </div>
 
@@ -487,7 +470,7 @@ const DeliveryPartner = () => {
                       Delivery Location
                     </label>
                     <p className="text-sm text-gray-600">
-                      {selectedDelivery.destinationLocation.address}
+                      {selectedDelivery.destination_address}
                     </p>
                   </div>
 
@@ -495,7 +478,7 @@ const DeliveryPartner = () => {
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Sender Contact
                     </label>
-                    <p className="text-lg">{selectedDelivery.senderPhone}</p>
+                    <p className="text-lg">{selectedDelivery.phone}</p>
                   </div>
 
                   {/* Action Buttons */}
