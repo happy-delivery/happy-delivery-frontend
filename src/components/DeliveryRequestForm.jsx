@@ -100,29 +100,17 @@ const DeliveryRequestForm = () => {
       );
 
       // Ensure user is authenticated
-      // #region agent log
-      fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'DeliveryRequestForm.jsx:94',message:'delivery create auth check',data:{hasUser:!!user,userId:user?.id},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'B'})}).catch(()=>{});
-      // #endregion
       if (!user || !user.id) {
         throw new Error('Not authenticated. Please login again.');
       }
 
       // Get current session to ensure token is fresh
       let { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      // #region agent log
-      fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'DeliveryRequestForm.jsx:100',message:'delivery create session check',data:{hasSession:!!session,sessionUserId:session?.user?.id,contextUserId:user.id,hasError:!!sessionError},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'B'})}).catch(()=>{});
-      // #endregion
       
       // If no session, try to refresh
       if (!session || !session.user) {
         console.warn('No session found, attempting to refresh...');
-        // #region agent log
-        fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'DeliveryRequestForm.jsx:104',message:'delivery create session refresh attempt',data:{contextUserId:user.id},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'B'})}).catch(()=>{});
-        // #endregion
         const { data: { session: refreshedSession }, error: refreshError } = await supabase.auth.refreshSession();
-        // #region agent log
-        fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'DeliveryRequestForm.jsx:106',message:'delivery create session refresh result',data:{hasRefreshedSession:!!refreshedSession,refreshedUserId:refreshedSession?.user?.id,hasRefreshError:!!refreshError},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'B'})}).catch(()=>{});
-        // #endregion
         if (refreshError || !refreshedSession) {
           throw new Error('Session expired. Please login again.');
         }
@@ -131,9 +119,6 @@ const DeliveryRequestForm = () => {
 
       // Double-check we have a valid user ID
       const userId = session.user.id || user.id;
-      // #region agent log
-      fetch('http://127.0.0.1:7242/ingest/d83df839-e7fb-4bee-b5ba-a175995418c4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'DeliveryRequestForm.jsx:113',message:'delivery create final userId',data:{finalUserId:userId,sessionUserId:session.user.id,contextUserId:user.id},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'D'})}).catch(()=>{});
-      // #endregion
       if (!userId) {
         throw new Error('Unable to get user ID. Please login again.');
       }
