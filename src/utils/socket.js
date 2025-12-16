@@ -1,5 +1,5 @@
 import { io } from 'socket.io-client';
-import { auth } from './firebase';
+import { supabase } from './supabase';
 
 const SOCKET_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:5000';
 
@@ -11,14 +11,14 @@ export const initializeSocket = async () => {
     return socket;
   }
 
-  const user = auth.currentUser;
-  if (!user) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) {
     console.error('No authenticated user found');
     return null;
   }
 
   try {
-    const token = await user.getIdToken();
+    const token = session.access_token;
 
     socket = io(SOCKET_URL, {
       auth: {
