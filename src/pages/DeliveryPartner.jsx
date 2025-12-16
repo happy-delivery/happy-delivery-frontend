@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { collection, query, where, getDocs, doc, updateDoc } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { db, storage } from '../utils/firebase';
+import { db } from '../utils/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import Navigation from '../components/Navigation';
 import DeliveryMap from '../components/DeliveryMap';
@@ -124,16 +123,22 @@ const DeliveryPartner = () => {
     }
   };
 
-  // Handle item photo upload and verification (direct to Firebase Storage)
+  // Handle item photo upload and verification (via backend -> Cloudinary)
   const handleItemVerification = async (imageFile) => {
     if (!activeDelivery) return;
 
     setUploading(true);
     try {
-      const filePath = `deliveries/${activeDelivery.id}/item_${Date.now()}.jpg`;
-      const storageRef = ref(storage, filePath);
-      await uploadBytes(storageRef, imageFile);
-      const imageUrl = await getDownloadURL(storageRef);
+      const formData = new FormData();
+      formData.append('image', imageFile);
+      formData.append('deliveryId', activeDelivery.id);
+      formData.append('type', 'item');
+
+      const response = await api.post('/api/deliveries/upload-image', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      const imageUrl = response.data.imageUrl;
 
       const deliveryRef = doc(db, 'deliveries', activeDelivery.id);
       await updateDoc(deliveryRef, {
@@ -141,9 +146,7 @@ const DeliveryPartner = () => {
       });
 
       alert('Item photo uploaded. Waiting for sender verification.');
-      setActiveDelivery((prev) =>
-        prev ? { ...prev, itemPhotoUrl: imageUrl } : prev
-      );
+      setActiveDelivery((prev) => (prev ? { ...prev, itemPhotoUrl: imageUrl } : prev));
     } catch (error) {
       console.error('Error uploading item photo:', error);
       alert('Failed to upload photo. Please try again.');
@@ -152,16 +155,22 @@ const DeliveryPartner = () => {
     }
   };
 
-  // Handle delivery completion (proof photo, direct to Firebase Storage)
+  // Handle delivery completion (proof photo via backend -> Cloudinary)
   const handleMarkDelivered = async (imageFile) => {
     if (!activeDelivery) return;
 
     setUploading(true);
     try {
-      const filePath = `deliveries/${activeDelivery.id}/delivery_${Date.now()}.jpg`;
-      const storageRef = ref(storage, filePath);
-      await uploadBytes(storageRef, imageFile);
-      const imageUrl = await getDownloadURL(storageRef);
+      const formData = new FormData();
+      formData.append('image', imageFile);
+      formData.append('deliveryId', activeDelivery.id);
+      formData.append('type', 'delivery');
+
+      const response = await api.post('/api/deliveries/upload-image', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      const imageUrl = response.data.imageUrl;
 
       const deliveryRef = doc(db, 'deliveries', activeDelivery.id);
       await updateDoc(deliveryRef, {
