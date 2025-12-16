@@ -7,6 +7,7 @@ const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
+  timeout: 30000, // 30 second timeout to prevent hanging
 });
 
 // Request interceptor to add auth token
@@ -28,10 +29,14 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response) {
-      console.error('API Error:', error.response.data);
+    if (error.code === 'ECONNABORTED') {
+      console.error('Request timeout - server took too long to respond');
+      alert('Request timeout. Please check your internet connection and try again.');
+    } else if (error.response) {
+      console.error('API Error:', error.response.status, error.response.data);
     } else if (error.request) {
-      console.error('Network Error:', error.request);
+      console.error('Network Error - No response received:', error.message);
+      alert('Cannot reach server. Please check your internet connection.');
     } else {
       console.error('Error:', error.message);
     }
