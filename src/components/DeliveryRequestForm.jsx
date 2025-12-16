@@ -83,6 +83,14 @@ const DeliveryRequestForm = () => {
     setLoading(true);
 
     try {
+      // Validate locations
+      if (!sourceLocation || !sourceLocation.lat || !sourceLocation.lng) {
+        throw new Error('Source location is invalid');
+      }
+      if (!destinationLocation || !destinationLocation.lat || !destinationLocation.lng) {
+        throw new Error('Destination location is invalid');
+      }
+      
       // Calculate distance
       const distance = calculateDistance(
         sourceLocation.lat,

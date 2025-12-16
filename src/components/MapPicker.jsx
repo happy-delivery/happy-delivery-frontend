@@ -38,7 +38,7 @@ const MapUpdater = ({ center }) => {
   const [hasInitialized, setHasInitialized] = useState(false);
   
   useEffect(() => {
-    if (center && !hasInitialized) {
+    if (center && center.lat && center.lng && !hasInitialized) {
       map.setView([center.lat, center.lng], map.getZoom());
       setHasInitialized(true);
     }
@@ -70,11 +70,15 @@ const MapPicker = ({
   height = '400px',
 }) => {
   const [pickingType, setPickingType] = useState(pickingSource ? 'source' : 'destination');
+  const defaultCenter = { 
+    lat: parseFloat(process.env.REACT_APP_MAP_DEFAULT_LAT) || 28.6139, 
+    lng: parseFloat(process.env.REACT_APP_MAP_DEFAULT_LNG) || 77.2090 
+  };
+  
   const [mapCenter] = useState(
-    center || 
-    sourceLocation || 
-    { lat: parseFloat(process.env.REACT_APP_MAP_DEFAULT_LAT) || 28.6139, 
-      lng: parseFloat(process.env.REACT_APP_MAP_DEFAULT_LNG) || 77.2090 }
+    (center && center.lat && center.lng) ? center :
+    (sourceLocation && sourceLocation.lat && sourceLocation.lng) ? sourceLocation :
+    defaultCenter
   );
 
   const handleLocationSelect = (location) => {
@@ -116,13 +120,13 @@ const MapPicker = ({
 
       {/* Selected Locations Display */}
       <div className="text-sm space-y-2 overflow-hidden">
-        {sourceLocation && (
+        {sourceLocation && sourceLocation.address && (
           <div className="p-2 bg-red-50 rounded border border-red-200">
             <p className="font-medium text-red-800 text-xs">Source:</p>
             <p className="text-red-700 text-xs break-words overflow-hidden">{sourceLocation.address}</p>
           </div>
         )}
-        {destinationLocation && (
+        {destinationLocation && destinationLocation.address && (
           <div className="p-2 bg-blue-50 rounded border border-blue-200">
             <p className="font-medium text-blue-800 text-xs">Destination:</p>
             <p className="text-blue-700 text-xs break-words overflow-hidden">{destinationLocation.address}</p>
@@ -135,7 +139,10 @@ const MapPicker = ({
         style={{ height, borderRadius: '1rem', overflow: 'hidden', position: 'relative' }}
       >
         <MapContainer
-          center={[mapCenter.lat, mapCenter.lng]}
+          center={[
+            (mapCenter && mapCenter.lat) ? mapCenter.lat : defaultCenter.lat,
+            (mapCenter && mapCenter.lng) ? mapCenter.lng : defaultCenter.lng
+          ]}
           zoom={zoom}
           style={{ height: '100%', width: '100%' }}
         >
@@ -151,7 +158,7 @@ const MapPicker = ({
             pickingSource={pickingType === 'source'}
           />
 
-          {sourceLocation && (
+          {sourceLocation && sourceLocation.lat && sourceLocation.lng && (
             <Marker 
               position={[sourceLocation.lat, sourceLocation.lng]}
               icon={sourceIcon}
@@ -159,13 +166,15 @@ const MapPicker = ({
               <Popup>
                 <div>
                   <p className="font-bold">Source</p>
-                  <p className="text-xs">{sourceLocation.address}</p>
+                  {sourceLocation.address && (
+                    <p className="text-xs">{sourceLocation.address}</p>
+                  )}
                 </div>
               </Popup>
             </Marker>
           )}
 
-          {destinationLocation && (
+          {destinationLocation && destinationLocation.lat && destinationLocation.lng && (
             <Marker 
               position={[destinationLocation.lat, destinationLocation.lng]}
               icon={destinationIcon}
@@ -173,7 +182,9 @@ const MapPicker = ({
               <Popup>
                 <div>
                   <p className="font-bold">Destination</p>
-                  <p className="text-xs">{destinationLocation.address}</p>
+                  {destinationLocation.address && (
+                    <p className="text-xs">{destinationLocation.address}</p>
+                  )}
                 </div>
               </Popup>
             </Marker>
