@@ -1,8 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { doc, getDoc, updateDoc } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { db, storage } from '../utils/firebase';
+import { db } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import Navigation from '../components/Navigation';
 import DeliveryMap from '../components/DeliveryMap';
@@ -27,20 +25,18 @@ const Sender = () => {
     }
 
     const fetchDelivery = async () => {
-      const deliveryRef = doc(db, 'deliveries', deliveryId);
-      const docSnap = await getDoc(deliveryRef);
-      
-      if (docSnap.exists()) {
-        const deliveryData = { id: docSnap.id, ...docSnap.data() };
+      try {
+        const deliveryData = await db.deliveries.get(deliveryId);
         setDelivery(deliveryData);
         setLoading(false);
 
         // Check authorization
-        if (deliveryData.senderId !== user?.uid) {
+        if (deliveryData.sender_id !== user?.id) {
           alert('Unauthorized access');
           navigate('/');
         }
-      } else {
+      } catch (error) {
+        console.error('Error fetching delivery:', error);
         alert('Delivery not found');
         navigate('/');
       }
@@ -60,18 +56,17 @@ const Sender = () => {
 
     setVerifying(true);
     try {
-      const deliveryRef = doc(db, 'deliveries', deliveryId);
-      
       if (accepted) {
-        await updateDoc(deliveryRef, {
-          status: 'verified',
-          verifiedAt: new Date(),
+        await db.deliveries.update(deliveryId, {
+          status: 'picked_up',
+          item_verified: true,
+          item_verified_at: new Date().toISOString(),
         });
         alert('Item verified! Delivery partner is now heading to destination.');
       } else {
         // Handle rejection
         alert('Item verification rejected. Please contact the delivery partner.');
-        await updateDoc(deliveryRef, {
+        await db.deliveries.update(deliveryId, {
           status: 'accepted', // Keep at accepted, waiting for partner to re-upload
         });
       }
@@ -88,10 +83,9 @@ const Sender = () => {
     if (!delivery) return;
 
     try {
-      const deliveryRef = doc(db, 'deliveries', deliveryId);
-      await updateDoc(deliveryRef, {
+      await db.deliveries.update(deliveryId, {
         status: 'completed',
-        completedAt: new Date(),
+        completed_at: new Date().toISOString(),
       });
 
       // Navigate to completion screen
@@ -113,8 +107,7 @@ const Sender = () => {
     if (!confirmed) return;
 
     try {
-      const deliveryRef = doc(db, 'deliveries', deliveryId);
-      await updateDoc(deliveryRef, {
+      await db.deliveries.update(deliveryId, {
         status: 'disputed',
       });
 
@@ -150,12 +143,11 @@ const Sender = () => {
     if (!confirmed) return;
 
     try {
-      const deliveryRef = doc(db, 'deliveries', deliveryId);
-      await updateDoc(deliveryRef, {
+      await db.deliveries.update(deliveryId, {
         status: 'cancelled',
-        cancelledBy: user.uid,
-        cancelledAt: new Date(),
-        cancellationReason: 'Cancelled by sender',
+        cancelled_by: user.id,
+        cancelled_at: new Date().toISOString(),
+        cancellation_reason: 'Cancelled by sender',
       });
 
       alert('Delivery cancelled successfully');
@@ -222,12 +214,12 @@ const Sender = () => {
           <div className="grid md:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Item</label>
-              <p className="text-lg">{delivery.itemName}</p>
+              <p className="text-lg">{delivery.item_name}</p>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Amount</label>
               <p className="text-lg font-semibold text-primary-600">
-                Rs. {delivery.agreedAmount || delivery.deliveryAmount}
+                Rs. {delivery.delivery_amount}
               </p>
             </div>
             <div>
@@ -236,16 +228,15 @@ const Sender = () => {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Time Limit</label>
-              <p className="text-lg">{delivery.timeLimit}</p>
+              <p className="text-lg">{delivery.time_limit} minutes</p>
             </div>
           </div>
 
-          {delivery.deliveryPartnerId && (
+          {delivery.delivery_partner_id && (
             <div className="mt-4 p-3 bg-green-50 border border-green-200 rounded-lg">
               <p className="font-medium text-green-800">
-                Delivery Partner: {delivery.partnerName}
+                Delivery Partner Assigned
               </p>
-              <p className="text-sm text-green-700">Contact: {delivery.partnerPhone}</p>
             </div>
           )}
         </div>
@@ -255,7 +246,7 @@ const Sender = () => {
           <h3 className="text-h3 font-semibold mb-4">Tracking</h3>
           <DeliveryMap
             deliveries={[]}
-            userLocation={delivery.destinationLocation}
+            userLocation={{ lat: delivery.destination_lat, lng: delivery.destination_lng }}
             partnerLocation={partnerLocation}
             selectedDelivery={delivery}
             height="400px"
@@ -263,14 +254,14 @@ const Sender = () => {
         </div>
 
         {/* Item Verification */}
-        {delivery.status === 'accepted' && delivery.itemPhotoUrl && (
+        {delivery.status === 'accepted' && delivery.item_photo_url && (
           <div className="bg-white rounded-3xl shadow-medium p-6 mb-6 fade-in">
             <h3 className="text-h3 font-semibold mb-4">Item Verification</h3>
             <p className="text-gray-700 mb-4">
               Please verify this is the correct item:
             </p>
             <img
-              src={delivery.itemPhotoUrl}
+              src={delivery.item_photo_url}
               alt="Item"
               className="w-full max-w-md mx-auto rounded-lg mb-4"
             />
@@ -294,14 +285,14 @@ const Sender = () => {
         )}
 
         {/* Delivery Confirmation */}
-        {delivery.status === 'delivered' && delivery.deliveryPhotoUrl && (
+        {delivery.status === 'delivered' && delivery.delivery_photo_url && (
           <div className="bg-white rounded-3xl shadow-medium p-6 mb-6 fade-in">
             <h3 className="text-h3 font-semibold mb-4">Delivery Confirmation</h3>
             <p className="text-gray-700 mb-4">
               Delivery proof:
             </p>
             <img
-              src={delivery.deliveryPhotoUrl}
+              src={delivery.delivery_photo_url}
               alt="Delivery Proof"
               className="w-full max-w-md mx-auto rounded-lg mb-4"
             />

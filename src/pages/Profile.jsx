@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, query, where, getDocs, orderBy, limit } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { db } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import Navigation from '../components/Navigation';
 
@@ -20,55 +19,41 @@ const Profile = () => {
 
       try {
         // Fetch deliveries as partner
-        const partnerQuery = query(
-          collection(db, 'deliveries'),
-          where('deliveryPartnerId', '==', user.uid),
-          where('status', '==', 'completed'),
-          orderBy('completedAt', 'desc'),
-          limit(5)
-        );
-        const partnerSnapshot = await getDocs(partnerQuery);
+        const partnerDeliveries = await db.deliveries.getByPartner(user.id);
+        const completedPartner = partnerDeliveries.filter(d => d.status === 'completed').slice(0, 5);
         
         // Fetch deliveries as sender
-        const senderQuery = query(
-          collection(db, 'deliveries'),
-          where('senderId', '==', user.uid),
-          where('status', '==', 'completed'),
-          orderBy('completedAt', 'desc'),
-          limit(5)
-        );
-        const senderSnapshot = await getDocs(senderQuery);
+        const senderDeliveries = await db.deliveries.getBySender(user.id);
+        const completedSender = senderDeliveries.filter(d => d.status === 'completed').slice(0, 5);
 
         // Calculate stats
-        let totalDeliveries = 0;
+        let totalDeliveries = completedPartner.length;
         let totalRating = 0;
         let ratingCount = 0;
         const recent = [];
 
-        partnerSnapshot.forEach((doc) => {
-          totalDeliveries++;
-          const data = doc.data();
-          if (data.rating) {
-            totalRating += data.rating;
+        completedPartner.forEach((delivery) => {
+          if (delivery.rating) {
+            totalRating += delivery.rating;
             ratingCount++;
           }
-          recent.push({ id: doc.id, ...data, role: 'partner' });
+          recent.push({ ...delivery, role: 'partner' });
         });
 
-        senderSnapshot.forEach((doc) => {
-          recent.push({ id: doc.id, ...doc.data(), role: 'sender' });
+        completedSender.forEach((delivery) => {
+          recent.push({ ...delivery, role: 'sender' });
         });
 
         setStats({
           totalDeliveries,
-          totalRequests: senderSnapshot.size,
+          totalRequests: completedSender.length,
           avgRating: ratingCount > 0 ? (totalRating / ratingCount).toFixed(1) : 0,
         });
 
         // Sort recent deliveries by date
         recent.sort((a, b) => {
-          const aDate = a.completedAt?.seconds || 0;
-          const bDate = b.completedAt?.seconds || 0;
+          const aDate = new Date(a.completed_at || a.created_at).getTime();
+          const bDate = new Date(b.completed_at || b.created_at).getTime();
           return bDate - aDate;
         });
 
@@ -104,12 +89,12 @@ const Profile = () => {
           <div className="flex items-center gap-6">
             {/* Avatar */}
             <div className="w-24 h-24 bg-primary-500 rounded-full flex items-center justify-center text-4xl font-bold text-dark">
-              {userData?.fullName?.[0]?.toUpperCase() || 'U'}
+              {userData?.full_name?.[0]?.toUpperCase() || 'U'}
             </div>
             
             {/* User Info */}
             <div className="flex-1">
-              <h1 className="text-h1 font-bold mb-2">{userData?.fullName || 'User'}</h1>
+              <h1 className="text-h1 font-bold mb-2">{userData?.full_name || 'User'}</h1>
               <p className="text-gray-600 mb-1">{userData?.email}</p>
               <p className="text-gray-600">{userData?.phone}</p>
             </div>
@@ -118,7 +103,7 @@ const Profile = () => {
             <div className="text-center">
               <p className="text-gray-700 mb-1">Reward Points</p>
               <p className="text-3xl font-bold text-primary-600">
-                {userData?.rewardPoints || 0}
+                {userData?.reward_points || 0}
               </p>
             </div>
           </div>
@@ -174,7 +159,7 @@ const Profile = () => {
                 >
                   <div className="flex justify-between items-start mb-2">
                     <div>
-                      <h3 className="font-semibold">{delivery.itemName}</h3>
+                      <h3 className="font-semibold">{delivery.item_name}</h3>
                       <p className="text-sm text-gray-600">
                         {delivery.role === 'partner' ? 'As Delivery Partner' : 'As Sender'}
                       </p>
@@ -190,7 +175,7 @@ const Profile = () => {
                     </div>
                     <div>
                       <span className="text-gray-600">Amount:</span>
-                      <span className="ml-1 font-medium">Rs. {delivery.agreedAmount || delivery.deliveryAmount}</span>
+                      <span className="ml-1 font-medium">Rs. {delivery.delivery_amount}</span>
                     </div>
                     {delivery.rating && (
                       <div>
@@ -201,8 +186,8 @@ const Profile = () => {
                     <div>
                       <span className="text-gray-600">Date:</span>
                       <span className="ml-1 font-medium">
-                        {delivery.completedAt
-                          ? new Date(delivery.completedAt.seconds * 1000).toLocaleDateString()
+                        {delivery.completed_at
+                          ? new Date(delivery.completed_at).toLocaleDateString()
                           : 'N/A'}
                       </span>
                     </div>
