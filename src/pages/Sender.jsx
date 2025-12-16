@@ -246,7 +246,11 @@ const Sender = () => {
           <h3 className="text-h3 font-semibold mb-4">Tracking</h3>
           <DeliveryMap
             deliveries={[]}
-            userLocation={{ lat: delivery.destination_lat, lng: delivery.destination_lng }}
+            userLocation={
+              delivery.destination_lat && delivery.destination_lng
+                ? { lat: delivery.destination_lat, lng: delivery.destination_lng }
+                : null
+            }
             partnerLocation={partnerLocation}
             selectedDelivery={delivery}
             height="400px"
