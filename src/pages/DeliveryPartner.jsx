@@ -161,6 +161,12 @@ const DeliveryPartner = () => {
 
     setUploading(true);
     try {
+      console.log('Starting delivery proof upload...', {
+        deliveryId: activeDelivery.id,
+        fileSize: imageFile.size,
+        fileName: imageFile.name,
+      });
+
       const formData = new FormData();
       formData.append('image', imageFile);
       formData.append('deliveryId', activeDelivery.id);
@@ -168,7 +174,14 @@ const DeliveryPartner = () => {
 
       const response = await api.post('/api/deliveries/upload-image', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 30000, // 30 second timeout
       });
+
+      console.log('Upload response:', response.data);
+
+      if (!response.data.imageUrl) {
+        throw new Error('No image URL returned from server');
+      }
 
       const imageUrl = response.data.imageUrl;
 
@@ -179,7 +192,7 @@ const DeliveryPartner = () => {
         deliveredAt: new Date(),
       });
 
-      alert('Delivery proof uploaded. Waiting for sender confirmation.');
+      alert('Delivery proof uploaded successfully! Waiting for sender confirmation.');
       setActiveDelivery((prev) =>
         prev
           ? {
@@ -191,7 +204,8 @@ const DeliveryPartner = () => {
       );
     } catch (error) {
       console.error('Error marking delivery as delivered:', error);
-      alert(error.response?.data?.error || 'Failed to mark delivery. Please try again.');
+      const errorMessage = error.response?.data?.error || error.message || 'Failed to upload photo. Please check your connection and try again.';
+      alert(`Upload failed: ${errorMessage}`);
     } finally {
       setUploading(false);
     }
