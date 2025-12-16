@@ -23,28 +23,53 @@ const useGeolocation = (watch = false, options = {}) => {
     };
 
     const handleError = (err) => {
-      setError(err.message);
+      console.error('Geolocation error:', err);
       setLoading(false);
+      
+      switch (err.code) {
+        case err.PERMISSION_DENIED:
+          setError('Location permission denied. Please enable location access in your browser settings.');
+          break;
+        case err.POSITION_UNAVAILABLE:
+          setError('Location information unavailable. Please check your GPS/network connection.');
+          break;
+        case err.TIMEOUT:
+          setError('Location request timed out. Please ensure GPS is enabled and try again.');
+          break;
+        default:
+          setError('An error occurred while retrieving location.');
+      }
     };
 
     const geoOptions = {
-      enableHighAccuracy: false, // Save battery - don't need GPS precision
-      timeout: 10000,
-      maximumAge: 30000, // Cache for 30 seconds to reduce battery drain
+      enableHighAccuracy: true, // Need accurate location initially
+      timeout: 20000, // 20 seconds timeout (more reasonable for initial load)
+      maximumAge: 10000, // Use cached position for 10 seconds
       ...options,
     };
 
+    setLoading(true);
+
     if (watch) {
+      // For continuous tracking, use less accurate but battery-friendly settings
+      const watchOptions = {
+        enableHighAccuracy: false, // Save battery for continuous tracking
+        timeout: 15000,
+        maximumAge: 30000,
+        ...options,
+      };
+      
       const watchId = navigator.geolocation.watchPosition(
         handleSuccess,
         handleError,
-        geoOptions
+        watchOptions
       );
 
       return () => {
         navigator.geolocation.clearWatch(watchId);
       };
     } else {
+      // For single location request, get accurate position
       navigator.geolocation.getCurrentPosition(
         handleSuccess,
         handleError,
@@ -57,4 +82,3 @@ const useGeolocation = (watch = false, options = {}) => {
 };
 
 export default useGeolocation;
-
