@@ -27,36 +27,77 @@ const ChatInterface = ({ deliveryId, onClose }) => {
 
     const chatRef = doc(db, 'chats', deliveryId);
 
-    const unsubscribe = onSnapshot(chatRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const chatData = snapshot.data();
-        setMessages(chatData.messages || []);
-        if (chatData.amountConfirmed && chatData.pinnedAmount) {
-          setPinnedAmount({
-            amount: chatData.pinnedAmount,
-            confirmed: true,
+    const unsubscribe = onSnapshot(
+      chatRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const chatData = snapshot.data();
+          const firestoreMessages = chatData.messages || [];
+          
+          // Keep pending messages (optimistic updates) and merge with Firestore messages
+          setMessages(prev => {
+            const pending = prev.filter(m => m.pending);
+            // Remove duplicates - Firestore messages take priority
+            const merged = [...pending, ...firestoreMessages];
+            const seen = new Set();
+            return merged.filter(m => {
+              if (m.pending) return true; // Always keep pending
+              const key = `${m.senderId}-${m.text}-${m.timestamp?.seconds || m.timestamp}`;
+              if (seen.has(key)) return false;
+              seen.add(key);
+              return true;
+            }).sort((a, b) => {
+              const timeA = a.timestamp?.seconds ? a.timestamp.seconds * 1000 : new Date(a.timestamp).getTime();
+              const timeB = b.timestamp?.seconds ? b.timestamp.seconds * 1000 : new Date(b.timestamp).getTime();
+              return timeA - timeB;
+            });
           });
-        } else if (chatData.pinnedAmount && !chatData.amountConfirmed) {
-          setPinnedAmount({
-            amount: chatData.pinnedAmount,
-            confirmed: false,
-            pinnedBy: chatData.pinnedBy,
-          });
-        } else {
-          setPinnedAmount(null);
+          
+          if (chatData.amountConfirmed && chatData.pinnedAmount) {
+            setPinnedAmount({
+              amount: chatData.pinnedAmount,
+              confirmed: true,
+            });
+          } else if (chatData.pinnedAmount && !chatData.amountConfirmed) {
+            setPinnedAmount({
+              amount: chatData.pinnedAmount,
+              confirmed: false,
+              pinnedBy: chatData.pinnedBy,
+            });
+          } else {
+            setPinnedAmount(null);
+          }
         }
+      },
+      (error) => {
+        console.error('Chat listener error:', error);
       }
-    });
+    );
 
     return () => unsubscribe();
   }, [deliveryId]);
 
-  // Send message
+  // Send message with optimistic UI
   const handleSendMessage = async (e) => {
     e.preventDefault();
     if (!newMessage.trim() || sending) return;
 
+    const messageText = newMessage.trim();
+    setNewMessage(''); // Clear input immediately
     setSending(true);
+
+    // Optimistic update - show message immediately
+    const tempMessage = {
+      id: `temp-${Date.now()}`,
+      senderId: user.uid,
+      senderName: userData.fullName,
+      text: messageText,
+      timestamp: new Date(),
+      type: 'user',
+      pending: true, // Mark as pending
+    };
+    setMessages(prev => [...prev, tempMessage]);
+
     try {
       const chatRef = doc(db, 'chats', deliveryId);
 
@@ -64,19 +105,24 @@ const ChatInterface = ({ deliveryId, onClose }) => {
         id: Date.now().toString(),
         senderId: user.uid,
         senderName: userData.fullName,
-        text: newMessage.trim(),
+        text: messageText,
         timestamp: new Date(),
         type: 'user',
       };
 
-      await updateDoc(chatRef, {
+      // Fire and forget - don't wait for response
+      updateDoc(chatRef, {
         messages: arrayUnion(message),
         lastMessageAt: new Date(),
+      }).catch(error => {
+        console.error('Error sending message:', error);
+        // Remove optimistic message on error
+        setMessages(prev => prev.filter(m => m.id !== tempMessage.id));
+        alert('Failed to send message. Please try again.');
       });
-
-      setNewMessage('');
     } catch (error) {
       console.error('Error sending message:', error);
+      setMessages(prev => prev.filter(m => m.id !== tempMessage.id));
       alert('Failed to send message');
     } finally {
       setSending(false);
@@ -173,26 +219,36 @@ const ChatInterface = ({ deliveryId, onClose }) => {
 
       {/* Messages */}
       <div className="h-96 overflow-y-auto mb-4 space-y-3 p-4 bg-gray-50 rounded-lg">
-        {messages.map((message) => (
-          <div
-            key={message.id}
-            className={`${
-              message.type === 'system'
-                ? 'message-system'
-                : message.senderId === user.uid
-                ? 'message-sent'
-                : 'message-received'
-            }`}
-          >
-            {message.type !== 'system' && (
-              <p className="text-xs opacity-75 mb-1">{message.senderName}</p>
-            )}
-            <p>{message.text}</p>
-            <p className="text-xs opacity-60 mt-1">
-              {new Date(message.timestamp?.seconds * 1000 || message.timestamp).toLocaleTimeString()}
-            </p>
+        {messages.length === 0 ? (
+          <div className="text-center text-gray-500 py-8">
+            <p>No messages yet. Start the conversation!</p>
           </div>
-        ))}
+        ) : (
+          messages.map((message) => (
+            <div
+              key={message.id}
+              className={`${
+                message.type === 'system'
+                  ? 'message-system'
+                  : message.senderId === user.uid
+                  ? 'message-sent'
+                  : 'message-received'
+              } ${message.pending ? 'opacity-70' : ''}`}
+            >
+              {message.type !== 'system' && (
+                <p className="text-xs opacity-75 mb-1">{message.senderName}</p>
+              )}
+              <p>{message.text}</p>
+              {message.pending ? (
+                <p className="text-xs opacity-60 mt-1 italic">Sending...</p>
+              ) : (
+                <p className="text-xs opacity-60 mt-1">
+                  {new Date(message.timestamp?.seconds * 1000 || message.timestamp).toLocaleTimeString()}
+                </p>
+              )}
+            </div>
+          ))
+        )}
         <div ref={messagesEndRef} />
       </div>
 
