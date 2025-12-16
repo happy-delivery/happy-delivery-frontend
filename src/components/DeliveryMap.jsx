@@ -35,7 +35,7 @@ const userIcon = new L.Icon({
 const MapUpdater = ({ center }) => {
   const map = useMap();
   useEffect(() => {
-    if (center) {
+    if (center && center.lat && center.lng && typeof center.lat === 'number' && typeof center.lng === 'number') {
       map.setView([center.lat, center.lng], 13);
     }
   }, [center, map]);
@@ -55,22 +55,30 @@ const DeliveryMap = ({
     if (!delivery) return null;
     
     // If already normalized (has sourceLocation), return as is
-    if (delivery.sourceLocation) return delivery;
+    if (delivery.sourceLocation && delivery.sourceLocation.lat) return delivery;
     
     // Transform from Supabase format (snake_case) to expected format
+    const sourceLat = delivery.source_lat ?? delivery.sourceLocation?.lat;
+    const sourceLng = delivery.source_lng ?? delivery.sourceLocation?.lng;
+    const destLat = delivery.destination_lat ?? delivery.destinationLocation?.lat;
+    const destLng = delivery.destination_lng ?? delivery.destinationLocation?.lng;
+    
+    // Only return normalized if we have valid coordinates
+    if (!sourceLat || !sourceLng) return null;
+    
     return {
       ...delivery,
       sourceLocation: {
-        lat: delivery.source_lat || delivery.sourceLocation?.lat,
-        lng: delivery.source_lng || delivery.sourceLocation?.lng,
-        address: delivery.source_address || delivery.sourceLocation?.address,
+        lat: sourceLat,
+        lng: sourceLng,
+        address: delivery.source_address || delivery.sourceLocation?.address || '',
       },
       destinationLocation: {
-        lat: delivery.destination_lat || delivery.destinationLocation?.lat,
-        lng: delivery.destination_lng || delivery.destinationLocation?.lng,
-        address: delivery.destination_address || delivery.destinationLocation?.address,
+        lat: destLat || sourceLat,
+        lng: destLng || sourceLng,
+        address: delivery.destination_address || delivery.destinationLocation?.address || '',
       },
-      itemName: delivery.item_name || delivery.itemName,
+      itemName: delivery.item_name || delivery.itemName || 'Item',
       deliveryAmount: delivery.delivery_amount || delivery.deliveryAmount,
       timeLimit: delivery.time_limit || delivery.timeLimit,
     };
@@ -116,7 +124,7 @@ const DeliveryMap = ({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         
-        <MapUpdater center={partnerLocation || userLocation} />
+        <MapUpdater center={validCenter} />
 
         {/* User's current location */}
         {userLocation && userLocation.lat && userLocation.lng && (
@@ -177,7 +185,7 @@ const DeliveryMap = ({
                     {normalized.timeLimit && (
                       <p><span className="font-medium">Time:</span> {normalized.timeLimit}</p>
                     )}
-                    {normalized.sourceLocation.address && (
+                    {normalized.sourceLocation?.address && (
                       <p className="text-xs text-gray-600 mt-2">
                         From: {normalized.sourceLocation.address}
                       </p>
@@ -201,7 +209,13 @@ const DeliveryMap = ({
         })}
 
         {/* Selected delivery route visualization */}
-        {normalizedSelectedDelivery && normalizedSelectedDelivery.sourceLocation && normalizedSelectedDelivery.destinationLocation && (
+        {normalizedSelectedDelivery && 
+         normalizedSelectedDelivery.sourceLocation && 
+         normalizedSelectedDelivery.sourceLocation.lat && 
+         normalizedSelectedDelivery.sourceLocation.lng &&
+         normalizedSelectedDelivery.destinationLocation && 
+         normalizedSelectedDelivery.destinationLocation.lat && 
+         normalizedSelectedDelivery.destinationLocation.lng && (
           <>
             <Marker
               position={[normalizedSelectedDelivery.sourceLocation.lat, normalizedSelectedDelivery.sourceLocation.lng]}
