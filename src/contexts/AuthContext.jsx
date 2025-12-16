@@ -80,25 +80,29 @@ export const AuthProvider = ({ children }) => {
       if (authError) throw authError;
       if (!authData.user) throw new Error('Failed to create user');
 
-      // Create user document in database
-      const userDocData = {
-        id: authData.user.id,
-        email,
-        full_name: fullName,
-        phone,
-        current_location_lat: null,
-        current_location_lng: null,
-        is_available: false,
-        active_delivery_id: null,
-        active_sender_id: null,
-        reward_points: 0,
-        total_deliveries: 0,
-        total_requests: 0,
-        rating: 0,
-      };
-
-      const createdUser = await db.users.create(userDocData);
-      setUserData(createdUser);
+      // User profile is automatically created by database trigger
+      // Wait a moment for the trigger to complete, then fetch the user data
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      // Fetch the automatically created user profile
+      try {
+        const createdUser = await db.users.get(authData.user.id);
+        setUserData(createdUser);
+      } catch (err) {
+        console.warn('User profile not yet created by trigger, will be created automatically');
+        // Profile will be created by trigger, set basic data for now
+        setUserData({
+          id: authData.user.id,
+          email,
+          full_name: fullName,
+          phone,
+          reward_points: 0,
+          total_deliveries: 0,
+          total_requests: 0,
+          rating: 0,
+        });
+      }
+      
       setUser(authData.user);
 
       return { success: true };
