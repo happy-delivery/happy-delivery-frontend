@@ -50,25 +50,64 @@ const DeliveryMap = ({
   partnerLocation,
   height = '500px',
 }) => {
+  // Helper to normalize delivery data (handle both snake_case from Supabase and camelCase)
+  const normalizeDelivery = (delivery) => {
+    if (!delivery) return null;
+    
+    // If already normalized (has sourceLocation), return as is
+    if (delivery.sourceLocation) return delivery;
+    
+    // Transform from Supabase format (snake_case) to expected format
+    return {
+      ...delivery,
+      sourceLocation: {
+        lat: delivery.source_lat || delivery.sourceLocation?.lat,
+        lng: delivery.source_lng || delivery.sourceLocation?.lng,
+        address: delivery.source_address || delivery.sourceLocation?.address,
+      },
+      destinationLocation: {
+        lat: delivery.destination_lat || delivery.destinationLocation?.lat,
+        lng: delivery.destination_lng || delivery.destinationLocation?.lng,
+        address: delivery.destination_address || delivery.destinationLocation?.address,
+      },
+      itemName: delivery.item_name || delivery.itemName,
+      deliveryAmount: delivery.delivery_amount || delivery.deliveryAmount,
+      timeLimit: delivery.time_limit || delivery.timeLimit,
+    };
+  };
+
+  // Default center coordinates
+  const defaultCenter = { 
+    lat: parseFloat(process.env.REACT_APP_MAP_DEFAULT_LAT) || 28.6139, 
+    lng: parseFloat(process.env.REACT_APP_MAP_DEFAULT_LNG) || 77.2090 
+  };
+
   const [mapCenter, setMapCenter] = useState(
-    userLocation || 
-    partnerLocation ||
-    { lat: parseFloat(process.env.REACT_APP_MAP_DEFAULT_LAT) || 28.6139, 
-      lng: parseFloat(process.env.REACT_APP_MAP_DEFAULT_LNG) || 77.2090 }
+    userLocation || partnerLocation || defaultCenter
   );
 
   useEffect(() => {
-    if (partnerLocation) {
+    if (partnerLocation && partnerLocation.lat && partnerLocation.lng) {
       setMapCenter(partnerLocation);
-    } else if (userLocation) {
+    } else if (userLocation && userLocation.lat && userLocation.lng) {
       setMapCenter(userLocation);
+    } else {
+      setMapCenter(defaultCenter);
     }
   }, [userLocation, partnerLocation]);
+
+  // Ensure mapCenter is valid
+  const validCenter = mapCenter && mapCenter.lat && mapCenter.lng 
+    ? mapCenter 
+    : defaultCenter;
+
+  // Normalize selected delivery
+  const normalizedSelectedDelivery = normalizeDelivery(selectedDelivery);
 
   return (
     <div style={{ height, borderRadius: '1rem', overflow: 'hidden', position: 'relative' }}>
       <MapContainer
-        center={[mapCenter.lat, mapCenter.lng]}
+        center={[validCenter.lat, validCenter.lng]}
         zoom={13}
         style={{ height: '100%', width: '100%' }}
       >
@@ -80,7 +119,7 @@ const DeliveryMap = ({
         <MapUpdater center={partnerLocation || userLocation} />
 
         {/* User's current location */}
-        {userLocation && (
+        {userLocation && userLocation.lat && userLocation.lng && (
           <Marker 
             position={[userLocation.lat, userLocation.lng]}
             icon={userIcon}
@@ -94,7 +133,8 @@ const DeliveryMap = ({
         )}
 
         {/* Partner's location during delivery */}
-        {partnerLocation && partnerLocation !== userLocation && (
+        {partnerLocation && partnerLocation.lat && partnerLocation.lng && 
+         (!userLocation || userLocation.lat !== partnerLocation.lat || userLocation.lng !== partnerLocation.lng) && (
           <Marker 
             position={[partnerLocation.lat, partnerLocation.lng]}
             icon={userIcon}
@@ -109,45 +149,62 @@ const DeliveryMap = ({
         )}
 
         {/* Delivery markers */}
-        {deliveries.map((delivery) => (
-          <Marker
-            key={delivery.id}
-            position={[delivery.sourceLocation.lat, delivery.sourceLocation.lng]}
-            icon={deliveryIcon}
-            eventHandlers={{
-              click: () => onDeliverySelect && onDeliverySelect(delivery),
-            }}
-          >
-            <Popup>
-              <div className="min-w-[200px]">
-                <h3 className="font-bold mb-2">{delivery.itemName}</h3>
-                <div className="space-y-1 text-sm">
-                  <p><span className="font-medium">Distance:</span> {delivery.distance} km</p>
-                  <p><span className="font-medium">Amount:</span> Rs. {delivery.deliveryAmount}</p>
-                  <p><span className="font-medium">Time:</span> {delivery.timeLimit}</p>
-                  <p className="text-xs text-gray-600 mt-2">
-                    From: {delivery.sourceLocation.address}
-                  </p>
-                  <p className="text-xs text-gray-600">
-                    To: {delivery.destinationLocation.address}
-                  </p>
+        {deliveries.map((delivery) => {
+          const normalized = normalizeDelivery(delivery);
+          if (!normalized || !normalized.sourceLocation || !normalized.sourceLocation.lat) {
+            return null;
+          }
+          
+          return (
+            <Marker
+              key={delivery.id || normalized.id}
+              position={[normalized.sourceLocation.lat, normalized.sourceLocation.lng]}
+              icon={deliveryIcon}
+              eventHandlers={{
+                click: () => onDeliverySelect && onDeliverySelect(normalized),
+              }}
+            >
+              <Popup>
+                <div className="min-w-[200px]">
+                  <h3 className="font-bold mb-2">{normalized.itemName || 'Item'}</h3>
+                  <div className="space-y-1 text-sm">
+                    {normalized.distance && (
+                      <p><span className="font-medium">Distance:</span> {normalized.distance} km</p>
+                    )}
+                    {normalized.deliveryAmount && (
+                      <p><span className="font-medium">Amount:</span> Rs. {normalized.deliveryAmount}</p>
+                    )}
+                    {normalized.timeLimit && (
+                      <p><span className="font-medium">Time:</span> {normalized.timeLimit}</p>
+                    )}
+                    {normalized.sourceLocation.address && (
+                      <p className="text-xs text-gray-600 mt-2">
+                        From: {normalized.sourceLocation.address}
+                      </p>
+                    )}
+                    {normalized.destinationLocation?.address && (
+                      <p className="text-xs text-gray-600">
+                        To: {normalized.destinationLocation.address}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => onDeliverySelect && onDeliverySelect(normalized)}
+                    className="w-full mt-3 bg-primary-500 text-dark px-4 py-2 rounded-lg font-medium hover:bg-primary-600 transition-colors"
+                  >
+                    View Details
+                  </button>
                 </div>
-                <button
-                  onClick={() => onDeliverySelect && onDeliverySelect(delivery)}
-                  className="w-full mt-3 bg-primary-500 text-dark px-4 py-2 rounded-lg font-medium hover:bg-primary-600 transition-colors"
-                >
-                  View Details
-                </button>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
+              </Popup>
+            </Marker>
+          );
+        })}
 
         {/* Selected delivery route visualization */}
-        {selectedDelivery && (
+        {normalizedSelectedDelivery && normalizedSelectedDelivery.sourceLocation && normalizedSelectedDelivery.destinationLocation && (
           <>
             <Marker
-              position={[selectedDelivery.sourceLocation.lat, selectedDelivery.sourceLocation.lng]}
+              position={[normalizedSelectedDelivery.sourceLocation.lat, normalizedSelectedDelivery.sourceLocation.lng]}
               icon={new L.Icon({
                 iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
                 shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
@@ -160,12 +217,14 @@ const DeliveryMap = ({
               <Popup>
                 <div>
                   <p className="font-bold">Pickup Location</p>
-                  <p className="text-xs">{selectedDelivery.sourceLocation.address}</p>
+                  {normalizedSelectedDelivery.sourceLocation.address && (
+                    <p className="text-xs">{normalizedSelectedDelivery.sourceLocation.address}</p>
+                  )}
                 </div>
               </Popup>
             </Marker>
             <Marker
-              position={[selectedDelivery.destinationLocation.lat, selectedDelivery.destinationLocation.lng]}
+              position={[normalizedSelectedDelivery.destinationLocation.lat, normalizedSelectedDelivery.destinationLocation.lng]}
               icon={new L.Icon({
                 iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
                 shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
@@ -178,7 +237,9 @@ const DeliveryMap = ({
               <Popup>
                 <div>
                   <p className="font-bold">Delivery Location</p>
-                  <p className="text-xs">{selectedDelivery.destinationLocation.address}</p>
+                  {normalizedSelectedDelivery.destinationLocation.address && (
+                    <p className="text-xs">{normalizedSelectedDelivery.destinationLocation.address}</p>
+                  )}
                 </div>
               </Popup>
             </Marker>
