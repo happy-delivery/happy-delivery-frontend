@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, addDoc } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { db } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { calculateDistance } from '../utils/geocoding';
 import MapPicker from './MapPicker';
@@ -94,46 +93,29 @@ const DeliveryRequestForm = () => {
 
       // Create delivery request
       const deliveryData = {
-        senderId: user.uid,
-        senderName: userData.fullName,
-        senderPhone: formData.phone,
-        deliveryPartnerId: null,
-        partnerName: null,
-        partnerPhone: null,
-        itemName: formData.itemName,
-        sourceLocation: {
-          lat: sourceLocation.lat,
-          lng: sourceLocation.lng,
-          address: sourceLocation.address,
-        },
-        destinationLocation: {
-          lat: destinationLocation.lat,
-          lng: destinationLocation.lng,
-          address: destinationLocation.address,
-        },
-        distance,
-        deliveryAmount: parseFloat(formData.deliveryAmount),
-        agreedAmount: null,
-        timeLimit: formData.timeLimit,
+        sender_id: user.id,
+        delivery_partner_id: null,
+        item_name: formData.itemName,
+        phone: formData.phone,
+        delivery_amount: parseFloat(formData.deliveryAmount),
+        time_limit: parseInt(formData.timeLimit) || 60,
+        source_lat: sourceLocation.lat,
+        source_lng: sourceLocation.lng,
+        source_address: sourceLocation.address,
+        destination_lat: destinationLocation.lat,
+        destination_lng: destinationLocation.lng,
+        destination_address: destinationLocation.address,
+        distance: distance,
         status: 'pending',
-        itemPhotoUrl: null,
-        deliveryPhotoUrl: null,
-        rating: null,
-        feedback: null,
-        cancellationReason: null,
-        cancelledBy: null,
-        createdAt: new Date(),
-        acceptedAt: null,
-        verifiedAt: null,
-        deliveredAt: null,
-        completedAt: null,
-        cancelledAt: null,
+        item_photo_url: null,
+        delivery_photo_url: null,
+        item_verified: false,
       };
 
-      const docRef = await addDoc(collection(db, 'deliveries'), deliveryData);
+      const delivery = await db.deliveries.create(deliveryData);
       
       // Navigate to sender page with the delivery ID
-      navigate(`/sender?deliveryId=${docRef.id}`);
+      navigate(`/sender?deliveryId=${delivery.id}`);
     } catch (error) {
       console.error('Error creating delivery request:', error);
       setErrors({ submit: 'Failed to create delivery request. Please try again.' });

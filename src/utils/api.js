@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { auth } from './firebase';
+import { supabase } from './supabase';
 
 // Create axios instance with base URL
 const api = axios.create({
@@ -12,10 +12,9 @@ const api = axios.create({
 // Request interceptor to add auth token
 api.interceptors.request.use(
   async (config) => {
-    const user = auth.currentUser;
-    if (user) {
-      const token = await user.getIdToken();
-      config.headers.Authorization = `Bearer ${token}`;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      config.headers.Authorization = `Bearer ${session.access_token}`;
     }
     return config;
   },

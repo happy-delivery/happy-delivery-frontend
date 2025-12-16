@@ -1,7 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, query, where, getDocs } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { db } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import Navigation from '../components/Navigation';
 import DeliveryRequestForm from '../components/DeliveryRequestForm';
@@ -22,17 +21,7 @@ const Home = () => {
       if (!user) return;
 
       try {
-        const deliveriesRef = collection(db, 'deliveries');
-        const q = query(
-          deliveriesRef,
-          where('senderId', '==', user.uid),
-          where('status', 'in', ['pending', 'accepted', 'verified', 'in_transit', 'delivered'])
-        );
-        const querySnapshot = await getDocs(q);
-        const deliveries = querySnapshot.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data()
-        }));
+        const deliveries = await db.deliveries.getActiveBySender(user.id);
         setActiveDeliveries(deliveries);
       } catch (error) {
         console.error('Error fetching active deliveries:', error);
@@ -40,6 +29,9 @@ const Home = () => {
     };
 
     fetchActiveDeliveries();
+    // Poll every 10 seconds
+    const interval = setInterval(fetchActiveDeliveries, 10000);
+    return () => clearInterval(interval);
   }, [user]);
 
   return (
@@ -84,13 +76,13 @@ const Home = () => {
                   onClick={() => navigate(`/sender?deliveryId=${delivery.id}`)}
                 >
                   <div className="flex-1">
-                    <p className="font-bold text-xl mb-2">{delivery.itemName}</p>
+                    <p className="font-bold text-xl mb-2">{delivery.item_name}</p>
                     <div className="flex gap-4 text-sm">
                       <p className="text-gray-700">
                         Status: <span className="font-semibold text-button capitalize">{delivery.status.replace('_', ' ')}</span>
                       </p>
                       <p className="text-gray-700">
-                        Amount: <span className="font-semibold text-button">Rs. {delivery.deliveryAmount}</span>
+                        Amount: <span className="font-semibold text-button">Rs. {delivery.delivery_amount}</span>
                       </p>
                     </div>
                   </div>

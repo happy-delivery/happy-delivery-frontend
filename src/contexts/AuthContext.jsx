@@ -1,13 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react';
-import {
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signOut,
-  onAuthStateChanged,
-  updateProfile,
-} from 'firebase/auth';
-import { doc, setDoc, getDoc, updateDoc } from 'firebase/firestore';
-import { auth, db } from '../utils/firebase';
+import { supabase, db } from '../utils/supabase';
 
 const AuthContext = createContext({});
 
@@ -27,18 +19,25 @@ export const AuthProvider = ({ children }) => {
 
   // Listen to authentication state changes
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (user) {
-        setUser(user);
-        // Fetch additional user data from Firestore
-        try {
-          const userDoc = await getDoc(doc(db, 'users', user.uid));
-          if (userDoc.exists()) {
-            setUserData(userDoc.data());
-          }
-        } catch (err) {
-          console.error('Error fetching user data:', err);
-        }
+    // Get initial session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        setUser(session.user);
+        loadUserData(session.user.id);
+      } else {
+        setUser(null);
+        setUserData(null);
+        setLoading(false);
+      }
+    });
+
+    // Listen to auth changes
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (session?.user) {
+        setUser(session.user);
+        await loadUserData(session.user.id);
       } else {
         setUser(null);
         setUserData(null);
@@ -46,8 +45,19 @@ export const AuthProvider = ({ children }) => {
       setLoading(false);
     });
 
-    return unsubscribe;
+    return () => subscription.unsubscribe();
   }, []);
+
+  // Load user data from database
+  const loadUserData = async (userId) => {
+    try {
+      const userData = await db.users.get(userId);
+      setUserData(userData);
+    } catch (err) {
+      console.error('Error fetching user data:', err);
+      // User might not exist yet, that's okay
+    }
+  };
 
   // Sign up function
   const signup = async (email, password, fullName, phone) => {
@@ -56,43 +66,47 @@ export const AuthProvider = ({ children }) => {
       setLoading(true);
 
       // Create user with email and password
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-      const user = userCredential.user;
-
-      // Update profile with display name
-      await updateProfile(user, {
-        displayName: fullName,
+      const { data: authData, error: authError } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: fullName,
+            phone: phone,
+          },
+        },
       });
 
-      // Create user document in Firestore
+      if (authError) throw authError;
+      if (!authData.user) throw new Error('Failed to create user');
+
+      // Create user document in database
       const userDocData = {
-        uid: user.uid,
-        fullName,
-        phone,
+        id: authData.user.id,
         email,
-        currentLocation: {
-          lat: null,
-          lng: null,
-        },
-        isAvailable: false,
-        activeDeliveryId: null,
-        activeSenderId: null,
-        rewardPoints: 0,
-        totalDeliveries: 0,
-        totalRequests: 0,
+        full_name: fullName,
+        phone,
+        current_location_lat: null,
+        current_location_lng: null,
+        is_available: false,
+        active_delivery_id: null,
+        active_sender_id: null,
+        reward_points: 0,
+        total_deliveries: 0,
+        total_requests: 0,
         rating: 0,
-        createdAt: new Date(),
-        updatedAt: new Date(),
       };
 
-      await setDoc(doc(db, 'users', user.uid), userDocData);
-      setUserData(userDocData);
+      const createdUser = await db.users.create(userDocData);
+      setUserData(createdUser);
+      setUser(authData.user);
 
       return { success: true };
     } catch (err) {
       console.error('Signup error:', err);
-      setError(err.message);
-      return { success: false, error: err.message };
+      const errorMessage = err.message || 'Failed to create account';
+      setError(errorMessage);
+      return { success: false, error: errorMessage };
     } finally {
       setLoading(false);
     }
@@ -104,20 +118,24 @@ export const AuthProvider = ({ children }) => {
       setError(null);
       setLoading(true);
 
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
-      const user = userCredential.user;
+      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
 
-      // Fetch user data from Firestore
-      const userDoc = await getDoc(doc(db, 'users', user.uid));
-      if (userDoc.exists()) {
-        setUserData(userDoc.data());
-      }
+      if (authError) throw authError;
+      if (!authData.user) throw new Error('Failed to login');
+
+      // Fetch user data from database
+      await loadUserData(authData.user.id);
+      setUser(authData.user);
 
       return { success: true };
     } catch (err) {
       console.error('Login error:', err);
-      setError(err.message);
-      return { success: false, error: err.message };
+      const errorMessage = err.message || 'Failed to login';
+      setError(errorMessage);
+      return { success: false, error: errorMessage };
     } finally {
       setLoading(false);
     }
@@ -126,7 +144,9 @@ export const AuthProvider = ({ children }) => {
   // Logout function
   const logout = async () => {
     try {
-      await signOut(auth);
+      const { error: logoutError } = await supabase.auth.signOut();
+      if (logoutError) throw logoutError;
+
       setUser(null);
       setUserData(null);
       return { success: true };
@@ -142,14 +162,15 @@ export const AuthProvider = ({ children }) => {
     if (!user) return;
 
     try {
-      await updateDoc(doc(db, 'users', user.uid), {
-        currentLocation: { lat, lng },
-        updatedAt: new Date(),
+      const updated = await db.users.update(user.id, {
+        current_location_lat: lat,
+        current_location_lng: lng,
       });
 
       setUserData((prev) => ({
         ...prev,
-        currentLocation: { lat, lng },
+        current_location_lat: lat,
+        current_location_lng: lng,
       }));
     } catch (err) {
       console.error('Error updating location:', err);
@@ -161,14 +182,13 @@ export const AuthProvider = ({ children }) => {
     if (!user) return;
 
     try {
-      await updateDoc(doc(db, 'users', user.uid), {
-        isAvailable,
-        updatedAt: new Date(),
+      const updated = await db.users.update(user.id, {
+        is_available: isAvailable,
       });
 
       setUserData((prev) => ({
         ...prev,
-        isAvailable,
+        is_available: isAvailable,
       }));
     } catch (err) {
       console.error('Error updating availability:', err);
@@ -191,4 +211,3 @@ export const AuthProvider = ({ children }) => {
 };
 
 export default AuthContext;
-
