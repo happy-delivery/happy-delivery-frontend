@@ -52,7 +52,9 @@ export const AuthProvider = ({ children }) => {
   const loadUserData = async (userId) => {
     try {
       const userData = await db.users.get(userId);
-      setUserData(userData);
+      if (userData) {
+        setUserData(userData);
+      }
     } catch (err) {
       console.error('Error fetching user data:', err);
       // User might not exist yet, that's okay

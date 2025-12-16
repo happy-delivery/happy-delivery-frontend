@@ -25,8 +25,8 @@ export const db = {
         .from('users')
         .select('*')
         .eq('id', userId)
-        .single();
-      if (error) throw error;
+        .maybeSingle(); // Use maybeSingle() to return null instead of error if not found
+      if (error && error.code !== 'PGRST116') throw error; // PGRST116 = no rows returned
       return data;
     },
     create: async (userData) => {
