@@ -76,6 +76,7 @@ const MapPicker = ({
     { lat: parseFloat(process.env.REACT_APP_MAP_DEFAULT_LAT) || 28.6139, 
       lng: parseFloat(process.env.REACT_APP_MAP_DEFAULT_LNG) || 77.2090 }
   );
+  const [interactive, setInteractive] = useState(false);
 
   const handleLocationSelect = (location) => {
     if (pickingType === 'source') {
@@ -84,6 +85,10 @@ const MapPicker = ({
     } else {
       onDestinationSelect(location);
     }
+  };
+
+  const toggleInteractive = () => {
+    setInteractive((prev) => !prev);
   };
 
   return (
@@ -131,11 +136,17 @@ const MapPicker = ({
       </div>
 
       {/* Map */}
-      <div style={{ height, borderRadius: '1rem', overflow: 'hidden' }}>
+      <div
+        style={{ height, borderRadius: '1rem', overflow: 'hidden', position: 'relative' }}
+        onDoubleClick={toggleInteractive}
+      >
+        <div className="absolute top-2 right-2 z-[500] px-3 py-1 rounded-full text-xs bg-white/90 shadow">
+          {interactive ? 'Map active - double tap to lock' : 'Map locked - double tap to move'}
+        </div>
         <MapContainer
           center={[mapCenter.lat, mapCenter.lng]}
           zoom={zoom}
-          style={{ height: '100%', width: '100%' }}
+          style={{ height: '100%', width: '100%', pointerEvents: interactive ? 'auto' : 'none' }}
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

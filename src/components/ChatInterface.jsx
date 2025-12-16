@@ -1,7 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
-import { collection, doc, getDoc, updateDoc, arrayUnion, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../utils/firebase';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  initializeSocket,
+  joinDeliveryRoom,
+  leaveDeliveryRoom,
+  sendChatMessage,
+  onMessageReceived,
+  removeEventListener,
+} from '../utils/socket';
 
 const ChatInterface = ({ deliveryId, onClose }) => {
   const { user, userData } = useAuth();
@@ -21,33 +29,67 @@ const ChatInterface = ({ deliveryId, onClose }) => {
     scrollToBottom();
   }, [messages]);
 
-  // Listen to chat messages in real-time
+  // Initial load of chat messages
   useEffect(() => {
     if (!deliveryId) return;
 
-    const chatRef = doc(db, 'chats', deliveryId);
-    
-    const unsubscribe = onSnapshot(chatRef, (doc) => {
-      if (doc.exists()) {
-        const chatData = doc.data();
-        setMessages(chatData.messages || []);
-        if (chatData.amountConfirmed && chatData.pinnedAmount) {
-          setPinnedAmount({
-            amount: chatData.pinnedAmount,
-            confirmed: true,
-          });
-        } else if (chatData.pinnedAmount && !chatData.amountConfirmed) {
-          setPinnedAmount({
-            amount: chatData.pinnedAmount,
-            confirmed: false,
-            pinnedBy: chatData.pinnedBy,
-          });
+    const fetchChat = async () => {
+      try {
+        const chatRef = doc(db, 'chats', deliveryId);
+        const chatSnap = await getDoc(chatRef);
+        if (chatSnap.exists()) {
+          const chatData = chatSnap.data();
+          setMessages(chatData.messages || []);
+          if (chatData.amountConfirmed && chatData.pinnedAmount) {
+            setPinnedAmount({
+              amount: chatData.pinnedAmount,
+              confirmed: true,
+            });
+          } else if (chatData.pinnedAmount && !chatData.amountConfirmed) {
+            setPinnedAmount({
+              amount: chatData.pinnedAmount,
+              confirmed: false,
+              pinnedBy: chatData.pinnedBy,
+            });
+          }
         }
+      } catch (error) {
+        console.error('Error loading chat:', error);
       }
-    });
+    };
 
-    return () => unsubscribe();
+    fetchChat();
   }, [deliveryId]);
+
+  // Socket.io real-time updates
+  useEffect(() => {
+    if (!deliveryId || !user) return;
+
+    let initialized = false;
+
+    const setupSocket = async () => {
+      const socket = await initializeSocket();
+      if (!socket) return;
+
+      initialized = true;
+      joinDeliveryRoom(deliveryId);
+
+      onMessageReceived(({ deliveryId: incomingId, message }) => {
+        if (incomingId === deliveryId) {
+          setMessages((prev) => [...prev, message]);
+        }
+      });
+    };
+
+    setupSocket();
+
+    return () => {
+      if (initialized) {
+        leaveDeliveryRoom(deliveryId);
+        removeEventListener('message-received');
+      }
+    };
+  }, [deliveryId, user]);
 
   // Send message
   const handleSendMessage = async (e) => {
@@ -56,23 +98,26 @@ const ChatInterface = ({ deliveryId, onClose }) => {
 
     setSending(true);
     try {
-      const chatRef = doc(db, 'chats', deliveryId);
-      
-      const message = {
+      const text = newMessage.trim();
+
+      // Optimistic update
+      const optimisticMessage = {
         id: Date.now().toString(),
         senderId: user.uid,
         senderName: userData.fullName,
-        text: newMessage.trim(),
-        timestamp: new Date(),
+        text,
+        timestamp: Date.now(),
         type: 'user',
       };
 
-      await updateDoc(chatRef, {
-        messages: arrayUnion(message),
-        lastMessageAt: new Date(),
-      });
-
+      setMessages((prev) => [...prev, optimisticMessage]);
       setNewMessage('');
+
+      // Send via socket (server will persist to Firestore and broadcast)
+      sendChatMessage(deliveryId, {
+        senderName: userData.fullName,
+        text,
+      });
     } catch (error) {
       console.error('Error sending message:', error);
       alert('Failed to send message');
