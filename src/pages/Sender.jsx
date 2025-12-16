@@ -13,7 +13,7 @@ const Sender = () => {
   const { user } = useAuth();
 
   const [delivery, setDelivery] = useState(null);
-  const [partnerLocation, setPartnerLocation] = useState(null);
+  const [partnerLocation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [verifying, setVerifying] = useState(false);
 
@@ -123,17 +123,13 @@ const Sender = () => {
     if (!delivery) return;
 
     let message = '';
-    let buttonText = '';
 
     if (delivery.status === 'pending') {
       message = 'Are you sure you want to cancel this delivery request?';
-      buttonText = 'Yes, Cancel';
     } else if (delivery.status === 'accepted') {
       message = 'Delivery partner is on the way. Cancel anyway? You may need to negotiate cancellation charges in chat.';
-      buttonText = 'Yes, Cancel';
     } else if (delivery.status === 'verified' || delivery.status === 'in_transit') {
       message = 'Item verification is complete. Emergency cancellation may cause disputes. Continue?';
-      buttonText = 'Emergency Cancel';
     } else {
       alert('Delivery cannot be cancelled in current status');
       return;

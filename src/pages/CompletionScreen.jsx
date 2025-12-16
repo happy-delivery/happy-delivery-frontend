@@ -80,13 +80,6 @@ const CompletionScreen = () => {
     return null;
   }
 
-  const formatTime = (timestamp) => {
-    if (!timestamp) return 'N/A';
-    // Supabase uses ISO strings, not Firebase timestamp format
-    const date = new Date(timestamp);
-    return date.toLocaleString();
-  };
-
   const calculateDuration = () => {
     if (!delivery.created_at || !delivery.completed_at) return 'N/A';
     // Supabase uses ISO strings (created_at, completed_at)

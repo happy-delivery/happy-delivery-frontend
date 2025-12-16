@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import Navigation from '../components/Navigation';
 
 const Rewards = () => {
   const { userData } = useAuth();
-  const [rewards, setRewards] = useState([
+  const [rewards] = useState([
     {
       id: 1,
       name: 'Amazon giftcards',

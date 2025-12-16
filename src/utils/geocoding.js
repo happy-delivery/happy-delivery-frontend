@@ -95,9 +95,11 @@ export const calculateDistance = (lat1, lng1, lat2, lng2) => {
   return Math.round(distance * 100) / 100; // Round to 2 decimal places
 };
 
-export default {
+const geocodingUtils = {
   reverseGeocode,
   forwardGeocode,
   calculateDistance,
 };
+
+export default geocodingUtils;
 

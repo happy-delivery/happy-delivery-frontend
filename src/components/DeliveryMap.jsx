@@ -102,6 +102,7 @@ const DeliveryMap = ({
     } else {
       setMapCenter(defaultCenter);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userLocation, partnerLocation]);
 
   // Ensure mapCenter is valid

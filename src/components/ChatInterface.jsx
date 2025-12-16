@@ -166,7 +166,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
     setMessages(prev => [...prev, tempMessage]);
 
     try {
-      const message = await db.chats.addMessage(chatId, {
+      await db.chats.addMessage(chatId, {
         sender_id: user.id,
         content: messageText,
         is_system: false,
@@ -194,7 +194,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
       const amount = parseFloat(tempAmount);
 
       // Update chat with pinned amount
-      const { data: chat, error: chatError } = await supabase
+      const { error: chatError } = await supabase
         .from('chats')
         .update({ agreed_amount: amount })
         .eq('id', chatId)

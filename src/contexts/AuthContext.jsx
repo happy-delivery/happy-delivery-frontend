@@ -231,7 +231,7 @@ export const AuthProvider = ({ children }) => {
     if (!user) return;
 
     try {
-      const updated = await db.users.update(user.id, {
+      await db.users.update(user.id, {
         current_location_lat: lat,
         current_location_lng: lng,
       });
@@ -251,7 +251,7 @@ export const AuthProvider = ({ children }) => {
     if (!user) return;
 
     try {
-      const updated = await db.users.update(user.id, {
+      await db.users.update(user.id, {
         is_available: isAvailable,
       });
 

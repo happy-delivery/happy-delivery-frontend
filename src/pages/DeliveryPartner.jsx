@@ -10,7 +10,6 @@ import useGeolocation from '../hooks/useGeolocation';
 import api from '../utils/api';
 
 const DeliveryPartner = () => {
-  const navigate = useNavigate();
   const { user, userData, updateUserLocation, updateUserAvailability } = useAuth();
   const { location: geoLocation, error: geoError } = useGeolocation(true);
 
