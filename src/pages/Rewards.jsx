@@ -42,7 +42,7 @@ const Rewards = () => {
           <div className="bg-white rounded-2xl shadow-medium p-6 inline-block">
             <p className="text-gray-700 mb-2">Your Reward Points</p>
             <p className="text-4xl font-bold text-primary-600">
-              {userData?.rewardPoints || 0}
+              {userData?.reward_points || 0}
             </p>
           </div>
         </div>
@@ -95,10 +95,10 @@ const Rewards = () => {
                   <h3 className="font-semibold text-lg mb-1">{reward.name}</h3>
                   <p className="text-gray-600 mb-3">{reward.points} Points</p>
                   <button
-                    disabled={!userData || userData.rewardPoints < reward.points}
+                    disabled={!userData || userData.reward_points < reward.points}
                     className="w-full btn-primary py-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {!userData || userData.rewardPoints < reward.points
+                    {!userData || userData.reward_points < reward.points
                       ? 'Insufficient Points'
                       : 'Redeem'}
                   </button>

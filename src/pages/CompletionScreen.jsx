@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { doc, getDoc, updateDoc } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { db } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import Navigation from '../components/Navigation';
 
@@ -25,18 +24,12 @@ const CompletionScreen = () => {
 
     const fetchDelivery = async () => {
       try {
-        const deliveryDoc = await getDoc(doc(db, 'deliveries', deliveryId));
-        if (deliveryDoc.exists()) {
-          const deliveryData = { id: deliveryDoc.id, ...deliveryDoc.data() };
-          setDelivery(deliveryData);
+        const deliveryData = await db.deliveries.get(deliveryId);
+        setDelivery(deliveryData);
 
-          // Check if user is the sender
-          if (deliveryData.senderId !== user?.uid) {
-            alert('Unauthorized access');
-            navigate('/');
-          }
-        } else {
-          alert('Delivery not found');
+        // Check if user is the sender
+        if (deliveryData.sender_id !== user?.id) {
+          alert('Unauthorized access');
           navigate('/');
         }
       } catch (error) {
@@ -59,8 +52,7 @@ const CompletionScreen = () => {
 
     setSubmitting(true);
     try {
-      const deliveryRef = doc(db, 'deliveries', deliveryId);
-      await updateDoc(deliveryRef, {
+      await db.deliveries.update(deliveryId, {
         rating,
         feedback: feedback.trim() || null,
       });
@@ -144,7 +136,7 @@ const CompletionScreen = () => {
           <div className="space-y-3">
             <div className="flex justify-between">
               <span className="text-gray-700">Item:</span>
-              <span className="font-semibold">{delivery.itemName}</span>
+              <span className="font-semibold">{delivery.item_name}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-gray-700">Distance:</span>
@@ -162,7 +154,7 @@ const CompletionScreen = () => {
               <div className="flex justify-between items-center">
                 <span className="text-lg font-medium">Payment Amount:</span>
                 <span className="text-2xl font-bold text-primary-600">
-                  Rs. {delivery.agreedAmount || delivery.deliveryAmount}
+                  Rs. {delivery.delivery_amount}
                 </span>
               </div>
               <p className="text-sm text-gray-600 mt-2">
