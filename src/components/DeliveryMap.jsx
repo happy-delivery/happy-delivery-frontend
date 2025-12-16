@@ -57,8 +57,6 @@ const DeliveryMap = ({
       lng: parseFloat(process.env.REACT_APP_MAP_DEFAULT_LNG) || 77.2090 }
   );
 
-  const [interactive, setInteractive] = useState(false);
-
   useEffect(() => {
     if (partnerLocation) {
       setMapCenter(partnerLocation);
@@ -67,22 +65,12 @@ const DeliveryMap = ({
     }
   }, [userLocation, partnerLocation]);
 
-  const toggleInteractive = () => {
-    setInteractive((prev) => !prev);
-  };
-
   return (
-    <div
-      style={{ height, borderRadius: '1rem', overflow: 'hidden', position: 'relative' }}
-      onDoubleClick={toggleInteractive}
-    >
-      <div className="absolute top-2 right-2 z-[500] px-3 py-1 rounded-full text-xs bg-white/90 shadow">
-        {interactive ? 'Map active - double tap to lock' : 'Map locked - double tap to move'}
-      </div>
+    <div style={{ height, borderRadius: '1rem', overflow: 'hidden', position: 'relative' }}>
       <MapContainer
         center={[mapCenter.lat, mapCenter.lng]}
         zoom={13}
-        style={{ height: '100%', width: '100%', pointerEvents: interactive ? 'auto' : 'none' }}
+        style={{ height: '100%', width: '100%' }}
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
