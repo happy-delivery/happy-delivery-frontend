@@ -37,15 +37,10 @@ function App() {
           <Route path="/signup" element={<Signup />} />
           <Route path="/get-started" element={<GetStarted />} />
 
+          {/* Home route - accessible to all, shows different content based on auth */}
+          <Route path="/" element={<Home />} />
+          
           {/* Protected Routes */}
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <Home />
-              </ProtectedRoute>
-            }
-          />
           <Route
             path="/delivery-partner"
             element={

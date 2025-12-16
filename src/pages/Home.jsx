@@ -7,7 +7,7 @@ import DeliveryRequestForm from '../components/DeliveryRequestForm';
 
 const Home = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const formSectionRef = useRef(null);
   const [activeDeliveries, setActiveDeliveries] = useState([]);
 
@@ -33,6 +33,15 @@ const Home = () => {
     const interval = setInterval(fetchActiveDeliveries, 10000);
     return () => clearInterval(interval);
   }, [user]);
+
+  // Show loading state while auth is initializing
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="loading-spinner"></div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-background to-cream">
