@@ -91,10 +91,15 @@ const DeliveryRequestForm = () => {
         destinationLocation.lng
       );
 
-      // Get current session to ensure we're authenticated
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
+      // Ensure user is authenticated
+      if (!user || !user.id) {
         throw new Error('Not authenticated. Please login again.');
+      }
+
+      // Get current session to ensure token is fresh
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session || !session.user) {
+        throw new Error('Session expired. Please login again.');
       }
 
       // Create delivery request

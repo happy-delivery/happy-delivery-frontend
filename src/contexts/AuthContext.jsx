@@ -150,7 +150,14 @@ export const AuthProvider = ({ children }) => {
         password,
       });
 
-      if (authError) throw authError;
+      if (authError) {
+        // Handle email not confirmed error
+        if (authError.message.includes('Email not confirmed') || authError.message.includes('email_not_confirmed')) {
+          throw new Error('Please check your email and click the confirmation link before logging in. If you did not receive an email, please sign up again.');
+        }
+        throw authError;
+      }
+      
       if (!authData.user) throw new Error('Failed to login');
 
       // Fetch user data from database
