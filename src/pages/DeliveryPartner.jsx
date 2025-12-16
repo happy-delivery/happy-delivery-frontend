@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, query, where, getDocs, doc, getDoc, updateDoc } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../utils/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import Navigation from '../components/Navigation';
@@ -30,41 +30,35 @@ const DeliveryPartner = () => {
     }
   }, [geoLocation, user, updateUserLocation]);
 
-  // Check for active delivery (polling instead of real-time)
+  // Check for active delivery assigned to this partner (polling)
   useEffect(() => {
     if (!user) return;
 
     const checkActiveDelivery = async () => {
       try {
         const deliveriesRef = collection(db, 'deliveries');
-        const q = query(
-          deliveriesRef,
-          where('deliveryPartnerId', '==', user.uid)
-        );
-        const querySnapshot = await getDocs(q);
+        const q = query(deliveriesRef, where('deliveryPartnerId', '==', user.uid));
+        const snapshot = await getDocs(q);
 
-        if (!querySnapshot.empty) {
-          // Filter in memory to avoid Firestore 'in' query/index issues
-          const docs = querySnapshot.docs
-            .map(d => ({ id: d.id, ...d.data() }))
-            .filter(d => ['accepted', 'verified', 'in_transit', 'delivered'].includes(d.status));
-
-          if (docs.length > 0) {
-            setActiveDelivery(docs[0]);
-          } else {
-            setActiveDelivery(null);
+        let current = null;
+        snapshot.forEach((docSnap) => {
+          const data = { id: docSnap.id, ...docSnap.data() };
+          if (
+            ['accepted', 'verified', 'in_transit', 'delivered'].includes(data.status) &&
+            !current
+          ) {
+            current = data;
           }
-        } else {
-          setActiveDelivery(null);
-        }
+        });
+
+        setActiveDelivery(current);
       } catch (error) {
         console.error('Error checking active delivery:', error);
       }
     };
 
     checkActiveDelivery();
-    const interval = setInterval(checkActiveDelivery, 10000); // Poll every 10 seconds
-
+    const interval = setInterval(checkActiveDelivery, 10000);
     return () => clearInterval(interval);
   }, [user]);
 
@@ -110,9 +104,17 @@ const DeliveryPartner = () => {
         partnerPhone: userData.phone,
       });
 
+      // Show confirmation and switch to active delivery view
       alert('Delivery accepted successfully!');
-      // Refresh to show active delivery view
-      window.location.reload();
+      setActiveDelivery({
+        ...delivery,
+        id: delivery.id,
+        status: 'accepted',
+        deliveryPartnerId: user.uid,
+        partnerName: userData.fullName,
+        partnerPhone: userData.phone,
+      });
+      setSelectedDelivery(null);
     } catch (error) {
       console.error('Error accepting delivery:', error);
       alert(error.response?.data?.error || 'Failed to accept delivery');
@@ -142,16 +144,18 @@ const DeliveryPartner = () => {
       });
 
       alert('Item photo uploaded! Waiting for sender verification...');
-      setActiveDelivery(prev => ({ ...prev, itemPhotoUrl: response.data.imageUrl }));
+      setActiveDelivery((prev) =>
+        prev ? { ...prev, itemPhotoUrl: response.data.imageUrl } : prev
+      );
     } catch (error) {
       console.error('Error uploading item photo:', error);
-      alert('Failed to upload photo. Please try again.');
+      alert(error.response?.data?.error || 'Failed to upload photo. Please try again.');
     } finally {
       setUploading(false);
     }
   };
 
-  // Handle delivery completion
+  // Handle delivery completion (proof photo)
   const handleMarkDelivered = async (imageFile) => {
     if (!activeDelivery) return;
 
@@ -174,22 +178,26 @@ const DeliveryPartner = () => {
       });
 
       alert('Delivery marked as complete! Waiting for sender confirmation...');
-      setActiveDelivery(prev => ({ 
-        ...prev, 
-        deliveryPhotoUrl: response.data.imageUrl,
-        status: 'delivered'
-      }));
+      setActiveDelivery((prev) =>
+        prev
+          ? {
+              ...prev,
+              deliveryPhotoUrl: response.data.imageUrl,
+              status: 'delivered',
+            }
+          : prev
+      );
     } catch (error) {
-      console.error('Error marking delivery:', error);
-      alert('Failed to mark delivery. Please try again.');
+      console.error('Error marking delivery as delivered:', error);
+      alert(error.response?.data?.error || 'Failed to mark delivery. Please try again.');
     } finally {
       setUploading(false);
     }
   };
 
-  // Handle cancellation
+  // Handle cancellation from partner side
   const handleCancelDelivery = async () => {
-    if (!activeDelivery) return;
+    if (!activeDelivery || !user) return;
 
     const confirmed = window.confirm('Are you sure you want to cancel this delivery?');
     if (!confirmed) return;
@@ -204,7 +212,8 @@ const DeliveryPartner = () => {
       });
 
       alert('Delivery cancelled successfully');
-      window.location.reload();
+      setActiveDelivery(null);
+      await fetchNearbyDeliveries();
     } catch (error) {
       console.error('Error cancelling delivery:', error);
       alert('Failed to cancel delivery');
@@ -219,12 +228,14 @@ const DeliveryPartner = () => {
         {/* Active Delivery View */}
         {activeDelivery ? (
           <>
-            <div className="mb-6 bg-primary p-4 text-center">
+            <div className="mb-6 bg-primary px-4 py-4 rounded-3xl text-center">
               <h2 className="text-h2 font-bold">Active Delivery</h2>
-              <p className="text-sm">Status: {activeDelivery.status.replace('_', ' ').toUpperCase()}</p>
+              <p className="text-sm mt-1">
+                Status: {activeDelivery.status.replace('_', ' ').toUpperCase()}
+              </p>
             </div>
 
-            <div className="bg-white shadow-md p-6 mb-6">
+            <div className="bg-white rounded-3xl shadow-medium p-6 mb-6">
               <h3 className="text-h3 font-semibold mb-4">Delivery Information</h3>
               <div className="space-y-3">
                 <div>
@@ -234,7 +245,9 @@ const DeliveryPartner = () => {
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <p className="text-sm text-gray-600">Amount:</p>
-                    <p className="text-lg font-bold text-primary">Rs. {activeDelivery.deliveryAmount}</p>
+                    <p className="text-lg font-bold text-primary-600">
+                      Rs. {activeDelivery.agreedAmount || activeDelivery.deliveryAmount}
+                    </p>
                   </div>
                   <div>
                     <p className="text-sm text-gray-600">Distance:</p>
@@ -243,11 +256,13 @@ const DeliveryPartner = () => {
                 </div>
                 <div>
                   <p className="text-sm text-gray-600">Pickup Location:</p>
-                  <p className="text-sm break-words">{activeDelivery.sourceLocation.address}</p>
+                  <p className="text-sm break-words">{activeDelivery.sourceLocation?.address}</p>
                 </div>
                 <div>
                   <p className="text-sm text-gray-600">Delivery Location:</p>
-                  <p className="text-sm break-words">{activeDelivery.destinationLocation.address}</p>
+                  <p className="text-sm break-words">
+                    {activeDelivery.destinationLocation?.address}
+                  </p>
                 </div>
                 <div>
                   <p className="text-sm text-gray-600">Sender Contact:</p>
@@ -256,64 +271,72 @@ const DeliveryPartner = () => {
               </div>
             </div>
 
-            {/* Item Verification (only if status is 'accepted' and no photo yet) */}
+            {/* Item Verification (only if accepted and no item photo yet) */}
             {activeDelivery.status === 'accepted' && !activeDelivery.itemPhotoUrl && (
-              <div className="bg-white shadow-md p-6 mb-6">
+              <div className="bg-white rounded-3xl shadow-medium p-6 mb-6">
                 <h3 className="text-h3 font-semibold mb-4">Step 1: Verify Item at Pickup</h3>
                 <p className="text-sm text-gray-600 mb-4">
-                  Go to pickup location and take a photo of the item to verify with the sender.
+                  Reach the pickup location and take a clear photo of the item.
                 </p>
                 <ImageUpload
                   onImageCapture={handleItemVerification}
-                  label="Take Item Photo"
-                  disabled={uploading}
+                  loading={uploading}
+                  buttonText="Take Item Photo"
                 />
-                {uploading && <p className="text-sm text-primary mt-2">Uploading...</p>}
+                {uploading && (
+                  <p className="text-sm text-primary-600 mt-2">Uploading photo, please wait...</p>
+                )}
               </div>
             )}
 
             {/* Waiting for sender verification */}
             {activeDelivery.status === 'accepted' && activeDelivery.itemPhotoUrl && (
-              <div className="bg-primary-light p-4 mb-6 text-center">
-                <p className="font-medium">Waiting for sender to verify the item...</p>
+              <div className="bg-primary-light p-4 mb-6 rounded-2xl text-center">
+                <p className="font-medium">
+                  Item photo uploaded. Waiting for sender to verify the item...
+                </p>
               </div>
             )}
 
-            {/* Deliver Item (only if status is 'verified') */}
+            {/* Deliver Item (only if verified and no delivery proof yet) */}
             {activeDelivery.status === 'verified' && !activeDelivery.deliveryPhotoUrl && (
-              <div className="bg-white shadow-md p-6 mb-6">
+              <div className="bg-white rounded-3xl shadow-medium p-6 mb-6">
                 <h3 className="text-h3 font-semibold mb-4">Step 2: Deliver Item</h3>
                 <p className="text-sm text-gray-600 mb-4">
                   Deliver the item to the destination and take a photo as proof of delivery.
                 </p>
                 <ImageUpload
                   onImageCapture={handleMarkDelivered}
-                  label="Take Delivery Photo"
-                  disabled={uploading}
+                  loading={uploading}
+                  buttonText="Take Delivery Photo"
                 />
-                {uploading && <p className="text-sm text-primary mt-2">Uploading...</p>}
+                {uploading && (
+                  <p className="text-sm text-primary-600 mt-2">Uploading photo, please wait...</p>
+                )}
               </div>
             )}
 
             {/* Waiting for sender confirmation */}
             {activeDelivery.status === 'delivered' && (
-              <div className="bg-primary-light p-4 mb-6 text-center">
-                <p className="font-medium">Waiting for sender to confirm delivery...</p>
+              <div className="bg-primary-light p-4 mb-6 rounded-2xl text-center">
+                <p className="font-medium">
+                  Delivery proof uploaded. Waiting for sender to confirm delivery...
+                </p>
               </div>
             )}
 
             {/* Chat Interface */}
-            <div className="bg-white shadow-md p-6 mb-6">
+            <div className="bg-white rounded-3xl shadow-medium p-6 mb-6">
               <h3 className="text-h3 font-semibold mb-4">Chat with Sender</h3>
-              <ChatInterface deliveryId={activeDelivery.id} currentUserId={user.uid} />
+              <ChatInterface deliveryId={activeDelivery.id} />
             </div>
 
             {/* Cancel Button */}
-            {activeDelivery.status !== 'delivered' && (
+            {activeDelivery.status !== 'delivered' && activeDelivery.status !== 'completed' && (
               <div className="text-center">
                 <button
                   onClick={handleCancelDelivery}
-                  className="btn-outline px-8 py-3 bg-red-500 text-white hover:bg-red-600"
+                  className="btn-outline px-8 py-3 text-red-600 border-red-600 hover:bg-red-50"
                 >
                   Cancel Delivery
                 </button>
@@ -332,165 +355,164 @@ const DeliveryPartner = () => {
 
             {/* Geolocation Error */}
             {geoError && (
-          <div className="mb-6 p-4 bg-red-100 border border-red-400 text-red-700 rounded-lg">
-            <p className="font-medium">Location Error:</p>
-            <p>{geoError}</p>
-            <p className="text-sm mt-2">
-              Please enable location services to find nearby deliveries.
-            </p>
-          </div>
-        )}
-
-        {/* Current Location Info */}
-        {geoLocation && (
-          <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
-            <p className="text-green-800">
-              Location tracking active - Finding deliveries near you
-            </p>
-          </div>
-        )}
-
-        {/* Find Delivery Button */}
-        <div className="mb-6 text-center">
-          <button
-            onClick={handleFindDeliveries}
-            disabled={!geoLocation || loading || finding}
-            className="btn-primary px-8 py-4 text-lg disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {finding ? 'Finding Deliveries...' : 'Find the Delivery'}
-          </button>
-        </div>
-
-        {/* Delivery Count */}
-        {deliveries.length > 0 && (
-          <div className="mb-4 text-center">
-            <p className="text-gray-700">
-              Found <span className="font-bold text-primary-600">{deliveries.length}</span> deliveries nearby
-            </p>
-          </div>
-        )}
-
-        {/* Map */}
-        <div className="bg-white rounded-3xl shadow-medium p-6 mb-6">
-          <DeliveryMap
-            deliveries={deliveries}
-            userLocation={geoLocation}
-            onDeliverySelect={setSelectedDelivery}
-            selectedDelivery={selectedDelivery}
-            height="600px"
-          />
-        </div>
-
-        {/* Selected Delivery Details */}
-        {selectedDelivery && (
-          <div className="bg-white rounded-3xl shadow-medium p-6 fade-in">
-            <h2 className="text-h2 font-semibold mb-4">Delivery Details</h2>
-            
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Item Name
-                </label>
-                <p className="text-lg font-semibold">{selectedDelivery.itemName}</p>
-              </div>
-
-              <div className="grid md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Distance
-                  </label>
-                  <p className="text-lg">{selectedDelivery.distance} km</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Payment
-                  </label>
-                  <p className="text-lg font-semibold text-primary-600">
-                    Rs. {selectedDelivery.deliveryAmount}
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Time Limit
-                </label>
-                <p className="text-lg">{selectedDelivery.timeLimit}</p>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Pickup Location
-                </label>
-                <p className="text-sm text-gray-600">
-                  {selectedDelivery.sourceLocation.address}
+              <div className="mb-6 p-4 bg-red-100 border border-red-400 text-red-700 rounded-lg">
+                <p className="font-medium">Location Error:</p>
+                <p>{geoError}</p>
+                <p className="text-sm mt-2">
+                  Please enable location services to find nearby deliveries.
                 </p>
               </div>
+            )}
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Delivery Location
-                </label>
-                <p className="text-sm text-gray-600">
-                  {selectedDelivery.destinationLocation.address}
+            {/* Current Location Info */}
+            {geoLocation && (
+              <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
+                <p className="text-green-800">
+                  Location tracking active - Finding deliveries near you
                 </p>
               </div>
+            )}
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Sender Contact
-                </label>
-                <p className="text-lg">{selectedDelivery.senderPhone}</p>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex gap-4 pt-4">
-                <button
-                  onClick={() => handleAcceptDelivery(selectedDelivery)}
-                  disabled={acceptingId === selectedDelivery.id}
-                  className="flex-1 btn-primary py-3 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {acceptingId === selectedDelivery.id ? 'Accepting...' : 'Accept Delivery'}
-                </button>
-                <button
-                  onClick={() => setSelectedDelivery(null)}
-                  className="flex-1 btn-outline py-3"
-                >
-                  Close
-                </button>
-              </div>
+            {/* Find Delivery Button */}
+            <div className="mb-6 text-center">
+              <button
+                onClick={handleFindDeliveries}
+                disabled={!geoLocation || loading || finding}
+                className="btn-primary px-8 py-4 text-lg disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {finding ? 'Finding Deliveries...' : 'Find the Delivery'}
+              </button>
             </div>
-          </div>
-        )}
 
-        {/* No Deliveries Message */}
-        {!loading && deliveries.length === 0 && geoLocation && (
-          <div className="bg-white rounded-3xl shadow-medium p-8 text-center">
-            <svg
-              className="w-16 h-16 mx-auto text-gray-400 mb-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+            {/* Delivery Count */}
+            {deliveries.length > 0 && (
+              <div className="mb-4 text-center">
+                <p className="text-gray-700">
+                  Found{' '}
+                  <span className="font-bold text-primary-600">{deliveries.length}</span>{' '}
+                  deliveries nearby
+                </p>
+              </div>
+            )}
+
+            {/* Map */}
+            <div className="bg-white rounded-3xl shadow-medium p-6 mb-6">
+              <DeliveryMap
+                deliveries={deliveries}
+                userLocation={geoLocation}
+                onDeliverySelect={setSelectedDelivery}
+                selectedDelivery={selectedDelivery}
+                height="600px"
               />
-            </svg>
-            <h3 className="text-h3 font-semibold mb-2">No deliveries found nearby</h3>
-            <p className="text-gray-600 mb-4">
-              There are no active delivery requests in your area right now.
-            </p>
-            <button
-              onClick={fetchNearbyDeliveries}
-              className="btn-secondary px-6 py-2"
-            >
-              Refresh
-            </button>
-          </div>
-        )}
+            </div>
+
+            {/* Selected Delivery Details */}
+            {selectedDelivery && (
+              <div className="bg-white rounded-3xl shadow-medium p-6 fade-in">
+                <h2 className="text-h2 font-semibold mb-4">Delivery Details</h2>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Item Name
+                    </label>
+                    <p className="text-lg font-semibold">{selectedDelivery.itemName}</p>
+                  </div>
+
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Distance
+                      </label>
+                      <p className="text-lg">{selectedDelivery.distance} km</p>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Payment
+                      </label>
+                      <p className="text-lg font-semibold text-primary-600">
+                        Rs. {selectedDelivery.deliveryAmount}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Time Limit
+                    </label>
+                    <p className="text-lg">{selectedDelivery.timeLimit}</p>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Pickup Location
+                    </label>
+                    <p className="text-sm text-gray-600">
+                      {selectedDelivery.sourceLocation.address}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Delivery Location
+                    </label>
+                    <p className="text-sm text-gray-600">
+                      {selectedDelivery.destinationLocation.address}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Sender Contact
+                    </label>
+                    <p className="text-lg">{selectedDelivery.senderPhone}</p>
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="flex gap-4 pt-4">
+                    <button
+                      onClick={() => handleAcceptDelivery(selectedDelivery)}
+                      disabled={acceptingId === selectedDelivery.id}
+                      className="flex-1 btn-primary py-3 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {acceptingId === selectedDelivery.id ? 'Accepting...' : 'Accept Delivery'}
+                    </button>
+                    <button
+                      onClick={() => setSelectedDelivery(null)}
+                      className="flex-1 btn-outline py-3"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* No Deliveries Message */}
+            {!loading && deliveries.length === 0 && geoLocation && (
+              <div className="bg-white rounded-3xl shadow-medium p-8 text-center">
+                <svg
+                  className="w-16 h-16 mx-auto text-gray-400 mb-4"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                  />
+                </svg>
+                <h3 className="text-h3 font-semibold mb-2">No deliveries found nearby</h3>
+                <p className="text-gray-600 mb-4">
+                  There are no active delivery requests in your area right now.
+                </p>
+                <button onClick={fetchNearbyDeliveries} className="btn-secondary px-6 py-2">
+                  Refresh
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>
