@@ -19,25 +19,68 @@ export const AuthProvider = ({ children }) => {
 
   // Listen to authentication state changes
   useEffect(() => {
+    let mounted = true;
+    
+    // Set a timeout to prevent infinite loading
+    const loadingTimeout = setTimeout(() => {
+      if (mounted) {
+        console.warn('Auth initialization timeout, setting loading to false');
+        setLoading(false);
+      }
+    }, 10000); // 10 second timeout
+
     // Get initial session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        setUser(session.user);
-        loadUserData(session.user.id);
-      } else {
+    supabase.auth.getSession()
+      .then(({ data: { session }, error }) => {
+        if (!mounted) return;
+        
+        clearTimeout(loadingTimeout);
+        
+        if (error) {
+          console.error('Error getting session:', error);
+          setUser(null);
+          setUserData(null);
+          setLoading(false);
+          return;
+        }
+        
+        if (session?.user) {
+          setUser(session.user);
+          loadUserData(session.user.id).finally(() => {
+            if (mounted) {
+              setLoading(false);
+            }
+          });
+        } else {
+          setUser(null);
+          setUserData(null);
+          setLoading(false);
+        }
+      })
+      .catch((error) => {
+        if (!mounted) return;
+        console.error('Error in getSession:', error);
+        clearTimeout(loadingTimeout);
         setUser(null);
         setUserData(null);
         setLoading(false);
-      }
-    });
+      });
 
     // Listen to auth changes
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (!mounted) return;
+      
+      clearTimeout(loadingTimeout);
+      
       if (session?.user) {
         setUser(session.user);
-        await loadUserData(session.user.id);
+        try {
+          await loadUserData(session.user.id);
+        } catch (err) {
+          console.error('Error loading user data:', err);
+        }
       } else {
         setUser(null);
         setUserData(null);
@@ -45,19 +88,32 @@ export const AuthProvider = ({ children }) => {
       setLoading(false);
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      mounted = false;
+      clearTimeout(loadingTimeout);
+      subscription.unsubscribe();
+    };
   }, []);
 
   // Load user data from database
   const loadUserData = async (userId) => {
     try {
-      const userData = await db.users.get(userId);
+      // Set a timeout for the database call
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Database query timeout')), 5000)
+      );
+      
+      const userData = await Promise.race([
+        db.users.get(userId),
+        timeoutPromise
+      ]);
+      
       if (userData) {
         setUserData(userData);
       }
     } catch (err) {
       console.error('Error fetching user data:', err);
-      // User might not exist yet, that's okay
+      // User might not exist yet, that's okay - don't throw, just log
     }
   };
 
