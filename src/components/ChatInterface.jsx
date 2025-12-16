@@ -77,15 +77,16 @@ const ChatInterface = ({ deliveryId, onClose }) => {
     return () => unsubscribe();
   }, [deliveryId]);
 
-  // Send message with instant optimistic UI
+  // Send message with optimistic UI
   const handleSendMessage = async (e) => {
     e.preventDefault();
     if (!newMessage.trim() || sending) return;
 
     const messageText = newMessage.trim();
     setNewMessage(''); // Clear input immediately
-    
-    // Optimistic update - show message instantly without waiting
+    setSending(true);
+
+    // Optimistic update - show message immediately
     const tempMessage = {
       id: `temp-${Date.now()}`,
       senderId: user.uid,
@@ -93,29 +94,39 @@ const ChatInterface = ({ deliveryId, onClose }) => {
       text: messageText,
       timestamp: new Date(),
       type: 'user',
-      pending: true,
+      pending: true, // Mark as pending
     };
     setMessages(prev => [...prev, tempMessage]);
 
-    // Send to Firestore in background (don't wait)
-    const chatRef = doc(db, 'chats', deliveryId);
-    const message = {
-      id: Date.now().toString(),
-      senderId: user.uid,
-      senderName: userData.fullName,
-      text: messageText,
-      timestamp: new Date(),
-      type: 'user',
-    };
+    try {
+      const chatRef = doc(db, 'chats', deliveryId);
 
-    updateDoc(chatRef, {
-      messages: arrayUnion(message),
-      lastMessageAt: new Date(),
-    }).catch(error => {
+      const message = {
+        id: Date.now().toString(),
+        senderId: user.uid,
+        senderName: userData.fullName,
+        text: messageText,
+        timestamp: new Date(),
+        type: 'user',
+      };
+
+      // Fire and forget - don't wait for response
+      updateDoc(chatRef, {
+        messages: arrayUnion(message),
+        lastMessageAt: new Date(),
+      }).catch(error => {
+        console.error('Error sending message:', error);
+        // Remove optimistic message on error
+        setMessages(prev => prev.filter(m => m.id !== tempMessage.id));
+        alert('Failed to send message. Please try again.');
+      });
+    } catch (error) {
       console.error('Error sending message:', error);
       setMessages(prev => prev.filter(m => m.id !== tempMessage.id));
       alert('Failed to send message');
-    });
+    } finally {
+      setSending(false);
+    }
   };
 
   // Pin amount

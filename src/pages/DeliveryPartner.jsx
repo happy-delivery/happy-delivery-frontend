@@ -30,14 +30,11 @@ const DeliveryPartner = () => {
     }
   }, [geoLocation, user, updateUserLocation]);
 
-  // Check for active delivery - battery-optimized polling
+  // Check for active delivery assigned to this partner (polling)
   useEffect(() => {
     if (!user) return;
 
     const checkActiveDelivery = async () => {
-      // Skip if page is hidden to save battery
-      if (document.hidden) return;
-      
       try {
         const deliveriesRef = collection(db, 'deliveries');
         const q = query(deliveriesRef, where('deliveryPartnerId', '==', user.uid));
@@ -61,19 +58,8 @@ const DeliveryPartner = () => {
     };
 
     checkActiveDelivery();
-    // Poll every 30 seconds instead of 10 to save battery
-    const interval = setInterval(checkActiveDelivery, 30000);
-    
-    // Check immediately when page becomes visible
-    const handleVisibilityChange = () => {
-      if (!document.hidden) checkActiveDelivery();
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
+    const interval = setInterval(checkActiveDelivery, 10000);
+    return () => clearInterval(interval);
   }, [user]);
 
   // Fetch nearby deliveries
