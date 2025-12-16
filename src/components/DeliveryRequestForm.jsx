@@ -123,6 +123,40 @@ const DeliveryRequestForm = () => {
         throw new Error('Unable to get user ID. Please login again.');
       }
 
+      // Ensure user profile exists in users table (required for foreign key)
+      let userProfile = userData;
+      if (!userProfile) {
+        try {
+          userProfile = await db.users.get(userId);
+        } catch (err) {
+          console.error('Error fetching user profile:', err);
+        }
+      }
+      
+      // If user profile doesn't exist, create it
+      if (!userProfile) {
+        console.warn('User profile not found, creating it...');
+        try {
+          const { data: { user: authUser } } = await supabase.auth.getUser();
+          if (authUser) {
+            userProfile = await db.users.create({
+              id: userId,
+              email: authUser.email || user.email,
+              full_name: authUser.user_metadata?.full_name || 'User',
+              phone: authUser.user_metadata?.phone || null,
+              reward_points: 0,
+              total_deliveries: 0,
+              total_requests: 0,
+              rating: 0,
+            });
+            console.log('User profile created successfully');
+          }
+        } catch (createErr) {
+          console.error('Failed to create user profile:', createErr);
+          throw new Error('User profile not found. Please try logging out and logging back in.');
+        }
+      }
+
       // Create delivery request
       const deliveryData = {
         sender_id: userId, // Use session user ID to ensure it matches auth.uid()
