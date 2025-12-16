@@ -77,15 +77,28 @@ const ChatInterface = ({ deliveryId, onClose }) => {
           table: 'messages',
           filter: `chat_id=eq.${chatId}`,
         },
-        (payload) => {
+        async (payload) => {
           const newMsg = payload.new;
+          // Fetch sender name if not system
+          let senderName = 'User';
+          if (newMsg.sender_id !== 'system') {
+            try {
+              const sender = await db.users.get(newMsg.sender_id);
+              senderName = sender?.full_name || 'User';
+            } catch (err) {
+              console.error('Error fetching sender name:', err);
+            }
+          } else {
+            senderName = 'System';
+          }
+          
           setMessages(prev => {
             // Avoid duplicates
             if (prev.some(m => m.id === newMsg.id)) return prev;
             return [...prev, {
               id: newMsg.id,
               senderId: newMsg.sender_id,
-              senderName: newMsg.sender_id === 'system' ? 'System' : 'User',
+              senderName: senderName,
               text: newMsg.content,
               timestamp: newMsg.created_at,
               type: newMsg.is_system ? 'system' : 'user',

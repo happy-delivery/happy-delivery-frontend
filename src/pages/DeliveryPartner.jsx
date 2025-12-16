@@ -88,8 +88,8 @@ const DeliveryPartner = () => {
     setAcceptingId(delivery.id);
     try {
       await api.put(`/api/deliveries/${delivery.id}/accept`, {
-        partnerName: userData.fullName,
-        partnerPhone: userData.phone,
+        partnerName: userData?.full_name || 'Delivery Partner',
+        partnerPhone: userData?.phone || '',
       });
 
       // Show confirmation and switch to active delivery view

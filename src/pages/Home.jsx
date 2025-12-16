@@ -79,7 +79,7 @@ const Home = () => {
                     <p className="font-bold text-xl mb-2">{delivery.item_name}</p>
                     <div className="flex gap-4 text-sm">
                       <p className="text-gray-700">
-                        Status: <span className="font-semibold text-button capitalize">{delivery.status.replace('_', ' ')}</span>
+                        Status: <span className="font-semibold text-button capitalize">{delivery.status.replace(/_/g, ' ')}</span>
                       </p>
                       <p className="text-gray-700">
                         Amount: <span className="font-semibold text-button">Rs. {delivery.delivery_amount}</span>

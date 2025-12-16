@@ -82,14 +82,16 @@ const CompletionScreen = () => {
 
   const formatTime = (timestamp) => {
     if (!timestamp) return 'N/A';
-    const date = timestamp.seconds ? new Date(timestamp.seconds * 1000) : new Date(timestamp);
+    // Supabase uses ISO strings, not Firebase timestamp format
+    const date = new Date(timestamp);
     return date.toLocaleString();
   };
 
   const calculateDuration = () => {
-    if (!delivery.createdAt || !delivery.completedAt) return 'N/A';
-    const start = delivery.createdAt.seconds ? new Date(delivery.createdAt.seconds * 1000) : new Date(delivery.createdAt);
-    const end = delivery.completedAt.seconds ? new Date(delivery.completedAt.seconds * 1000) : new Date(delivery.completedAt);
+    if (!delivery.created_at || !delivery.completed_at) return 'N/A';
+    // Supabase uses ISO strings (created_at, completed_at)
+    const start = new Date(delivery.created_at);
+    const end = new Date(delivery.completed_at);
     const durationMs = end - start;
     const minutes = Math.floor(durationMs / 60000);
     const hours = Math.floor(minutes / 60);
@@ -146,10 +148,12 @@ const CompletionScreen = () => {
               <span className="text-gray-700">Time Taken:</span>
               <span className="font-semibold">{calculateDuration()}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-gray-700">Delivery Partner:</span>
-              <span className="font-semibold">{delivery.partnerName}</span>
-            </div>
+            {delivery.delivery_partner_id && (
+              <div className="flex justify-between">
+                <span className="text-gray-700">Delivery Partner ID:</span>
+                <span className="font-semibold">{delivery.delivery_partner_id.substring(0, 8)}...</span>
+              </div>
+            )}
             <div className="border-t pt-3 mt-3">
               <div className="flex justify-between items-center">
                 <span className="text-lg font-medium">Payment Amount:</span>
