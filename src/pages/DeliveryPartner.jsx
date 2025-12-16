@@ -129,6 +129,12 @@ const DeliveryPartner = () => {
 
     setUploading(true);
     try {
+      console.log('Starting item photo upload...', {
+        deliveryId: activeDelivery.id,
+        fileSize: imageFile.size,
+        fileName: imageFile.name,
+      });
+
       const formData = new FormData();
       formData.append('image', imageFile);
       formData.append('deliveryId', activeDelivery.id);
@@ -136,7 +142,14 @@ const DeliveryPartner = () => {
 
       const response = await api.post('/api/deliveries/upload-image', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 30000, // 30 second timeout
       });
+
+      console.log('Upload response:', response.data);
+
+      if (!response.data.imageUrl) {
+        throw new Error('No image URL returned from server');
+      }
 
       const imageUrl = response.data.imageUrl;
 
@@ -145,11 +158,12 @@ const DeliveryPartner = () => {
         itemPhotoUrl: imageUrl,
       });
 
-      alert('Item photo uploaded. Waiting for sender verification.');
+      alert('Item photo uploaded successfully! Waiting for sender verification.');
       setActiveDelivery((prev) => (prev ? { ...prev, itemPhotoUrl: imageUrl } : prev));
     } catch (error) {
       console.error('Error uploading item photo:', error);
-      alert('Failed to upload photo. Please try again.');
+      const errorMessage = error.response?.data?.error || error.message || 'Failed to upload photo. Please check your connection and try again.';
+      alert(`Upload failed: ${errorMessage}`);
     } finally {
       setUploading(false);
     }
