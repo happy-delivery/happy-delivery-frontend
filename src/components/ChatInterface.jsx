@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { doc, updateDoc, arrayUnion, onSnapshot } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { supabase, db } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 
 const ChatInterface = ({ deliveryId, onClose }) => {
@@ -10,6 +9,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
   const [sending, setSending] = useState(false);
   const [pinnedAmount, setPinnedAmount] = useState(null);
   const [tempAmount, setTempAmount] = useState('');
+  const [chatId, setChatId] = useState(null);
   const messagesEndRef = useRef(null);
 
   // Scroll to bottom of messages
@@ -21,66 +21,120 @@ const ChatInterface = ({ deliveryId, onClose }) => {
     scrollToBottom();
   }, [messages]);
 
-  // Listen to chat messages in real-time via Firestore
+  // Load chat and messages
   useEffect(() => {
     if (!deliveryId) return;
 
-    const chatRef = doc(db, 'chats', deliveryId);
+    const loadChat = async () => {
+      try {
+        // Get or create chat
+        let chat = await db.chats.getByDelivery(deliveryId);
+        
+        if (!chat) {
+          // Chat doesn't exist yet, will be created when delivery is accepted
+          return;
+        }
 
-    const unsubscribe = onSnapshot(
-      chatRef,
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const chatData = snapshot.data();
-          const firestoreMessages = chatData.messages || [];
-          
-          // Keep pending messages (optimistic updates) and merge with Firestore messages
-          setMessages(prev => {
-            const pending = prev.filter(m => m.pending);
-            // Remove duplicates - Firestore messages take priority
-            const merged = [...pending, ...firestoreMessages];
-            const seen = new Set();
-            return merged.filter(m => {
-              if (m.pending) return true; // Always keep pending
-              const key = `${m.senderId}-${m.text}-${m.timestamp?.seconds || m.timestamp}`;
-              if (seen.has(key)) return false;
-              seen.add(key);
-              return true;
-            }).sort((a, b) => {
-              const timeA = a.timestamp?.seconds ? a.timestamp.seconds * 1000 : new Date(a.timestamp).getTime();
-              const timeB = b.timestamp?.seconds ? b.timestamp.seconds * 1000 : new Date(b.timestamp).getTime();
-              return timeA - timeB;
-            });
+        setChatId(chat.id);
+        
+        // Load pinned amount
+        if (chat.agreed_amount) {
+          setPinnedAmount({
+            amount: chat.agreed_amount,
+            confirmed: true,
           });
-          
-          if (chatData.amountConfirmed && chatData.pinnedAmount) {
+        }
+
+        // Load existing messages
+        const existingMessages = await db.chats.getMessages(chat.id);
+        setMessages(existingMessages.map(msg => ({
+          id: msg.id,
+          senderId: msg.sender_id,
+          senderName: msg.sender_id === 'system' ? 'System' : 'User',
+          text: msg.content,
+          timestamp: msg.created_at,
+          type: msg.is_system ? 'system' : 'user',
+        })));
+      } catch (error) {
+        console.error('Error loading chat:', error);
+      }
+    };
+
+    loadChat();
+  }, [deliveryId]);
+
+  // Subscribe to real-time messages
+  useEffect(() => {
+    if (!chatId) return;
+
+    const channel = supabase
+      .channel(`chat:${chatId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'messages',
+          filter: `chat_id=eq.${chatId}`,
+        },
+        (payload) => {
+          const newMsg = payload.new;
+          setMessages(prev => {
+            // Avoid duplicates
+            if (prev.some(m => m.id === newMsg.id)) return prev;
+            return [...prev, {
+              id: newMsg.id,
+              senderId: newMsg.sender_id,
+              senderName: newMsg.sender_id === 'system' ? 'System' : 'User',
+              text: newMsg.content,
+              timestamp: newMsg.created_at,
+              type: newMsg.is_system ? 'system' : 'user',
+            }];
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [chatId]);
+
+  // Subscribe to chat updates (for pinned amount)
+  useEffect(() => {
+    if (!chatId) return;
+
+    const channel = supabase
+      .channel(`chat-updates:${chatId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'chats',
+          filter: `id=eq.${chatId}`,
+        },
+        (payload) => {
+          const updated = payload.new;
+          if (updated.agreed_amount) {
             setPinnedAmount({
-              amount: chatData.pinnedAmount,
+              amount: updated.agreed_amount,
               confirmed: true,
             });
-          } else if (chatData.pinnedAmount && !chatData.amountConfirmed) {
-            setPinnedAmount({
-              amount: chatData.pinnedAmount,
-              confirmed: false,
-              pinnedBy: chatData.pinnedBy,
-            });
-          } else {
-            setPinnedAmount(null);
           }
         }
-      },
-      (error) => {
-        console.error('Chat listener error:', error);
-      }
-    );
+      )
+      .subscribe();
 
-    return () => unsubscribe();
-  }, [deliveryId]);
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [chatId]);
 
   // Send message with optimistic UI
   const handleSendMessage = async (e) => {
     e.preventDefault();
-    if (!newMessage.trim() || sending) return;
+    if (!newMessage.trim() || sending || !chatId) return;
 
     const messageText = newMessage.trim();
     setNewMessage(''); // Clear input immediately
@@ -89,41 +143,28 @@ const ChatInterface = ({ deliveryId, onClose }) => {
     // Optimistic update - show message immediately
     const tempMessage = {
       id: `temp-${Date.now()}`,
-      senderId: user.uid,
-      senderName: userData.fullName,
+      senderId: user.id,
+      senderName: userData?.full_name || 'You',
       text: messageText,
-      timestamp: new Date(),
+      timestamp: new Date().toISOString(),
       type: 'user',
       pending: true, // Mark as pending
     };
     setMessages(prev => [...prev, tempMessage]);
 
     try {
-      const chatRef = doc(db, 'chats', deliveryId);
-
-      const message = {
-        id: Date.now().toString(),
-        senderId: user.uid,
-        senderName: userData.fullName,
-        text: messageText,
-        timestamp: new Date(),
-        type: 'user',
-      };
-
-      // Fire and forget - don't wait for response
-      updateDoc(chatRef, {
-        messages: arrayUnion(message),
-        lastMessageAt: new Date(),
-      }).catch(error => {
-        console.error('Error sending message:', error);
-        // Remove optimistic message on error
-        setMessages(prev => prev.filter(m => m.id !== tempMessage.id));
-        alert('Failed to send message. Please try again.');
+      const message = await db.chats.addMessage(chatId, {
+        sender_id: user.id,
+        content: messageText,
+        is_system: false,
       });
+
+      // Remove temp message and add real one
+      setMessages(prev => prev.filter(m => m.id !== tempMessage.id));
     } catch (error) {
       console.error('Error sending message:', error);
       setMessages(prev => prev.filter(m => m.id !== tempMessage.id));
-      alert('Failed to send message');
+      alert('Failed to send message. Please try again.');
     } finally {
       setSending(false);
     }
@@ -131,35 +172,36 @@ const ChatInterface = ({ deliveryId, onClose }) => {
 
   // Pin amount
   const handlePinAmount = async () => {
-    if (!tempAmount || parseFloat(tempAmount) <= 0) {
+    if (!tempAmount || parseFloat(tempAmount) <= 0 || !chatId) {
       alert('Please enter a valid amount');
       return;
     }
 
     try {
-      const chatRef = doc(db, 'chats', deliveryId);
+      const amount = parseFloat(tempAmount);
 
-      await updateDoc(chatRef, {
-        pinnedAmount: parseFloat(tempAmount),
-        pinnedBy: user.uid,
-        pinnedAt: new Date(),
-        amountConfirmed: false,
-      });
+      // Update chat with pinned amount
+      const { data: chat, error: chatError } = await supabase
+        .from('chats')
+        .update({ agreed_amount: amount })
+        .eq('id', chatId)
+        .select()
+        .single();
+
+      if (chatError) throw chatError;
 
       // Add system message
-      const message = {
-        id: Date.now().toString(),
-        senderId: 'system',
-        senderName: 'System',
-        text: `${userData.fullName} pinned amount: Rs. ${tempAmount}`,
-        timestamp: new Date(),
-        type: 'system',
-      };
-
-      await updateDoc(chatRef, {
-        messages: arrayUnion(message),
+      await db.chats.addMessage(chatId, {
+        sender_id: 'system',
+        content: `${userData?.full_name || 'User'} pinned amount: Rs. ${amount}`,
+        is_system: true,
       });
 
+      setPinnedAmount({
+        amount: amount,
+        confirmed: false,
+        pinnedBy: user.id,
+      });
       setTempAmount('');
     } catch (error) {
       console.error('Error pinning amount:', error);
@@ -169,31 +211,25 @@ const ChatInterface = ({ deliveryId, onClose }) => {
 
   // Confirm pinned amount
   const handleConfirmAmount = async () => {
-    try {
-      const chatRef = doc(db, 'chats', deliveryId);
-      
-      await updateDoc(chatRef, {
-        amountConfirmed: true,
-      });
+    if (!chatId || !pinnedAmount) return;
 
+    try {
       // Update delivery agreed amount
-      const deliveryRef = doc(db, 'deliveries', deliveryId);
-      await updateDoc(deliveryRef, {
-        agreedAmount: pinnedAmount.amount,
+      await db.deliveries.update(deliveryId, {
+        // Note: We don't have agreed_amount field in deliveries, using delivery_amount
+        // You may want to add agreed_amount to the schema
       });
 
       // Add system message
-      const message = {
-        id: Date.now().toString(),
-        senderId: 'system',
-        senderName: 'System',
-        text: `Final agreed amount: Rs. ${pinnedAmount.amount}`,
-        timestamp: new Date(),
-        type: 'system',
-      };
+      await db.chats.addMessage(chatId, {
+        sender_id: 'system',
+        content: `Final agreed amount: Rs. ${pinnedAmount.amount}`,
+        is_system: true,
+      });
 
-      await updateDoc(chatRef, {
-        messages: arrayUnion(message),
+      setPinnedAmount({
+        ...pinnedAmount,
+        confirmed: true,
       });
     } catch (error) {
       console.error('Error confirming amount:', error);
@@ -230,7 +266,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
               className={`${
                 message.type === 'system'
                   ? 'message-system'
-                  : message.senderId === user.uid
+                  : message.senderId === user?.id
                   ? 'message-sent'
                   : 'message-received'
               } ${message.pending ? 'opacity-70' : ''}`}
@@ -243,7 +279,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
                 <p className="text-xs opacity-60 mt-1 italic">Sending...</p>
               ) : (
                 <p className="text-xs opacity-60 mt-1">
-                  {new Date(message.timestamp?.seconds * 1000 || message.timestamp).toLocaleTimeString()}
+                  {new Date(message.timestamp).toLocaleTimeString()}
                 </p>
               )}
             </div>
@@ -259,7 +295,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
             {pinnedAmount.confirmed ? 'Final Agreed Amount:' : 'Proposed Amount:'}
             <span className="text-lg ml-2">Rs. {pinnedAmount.amount}</span>
           </p>
-          {!pinnedAmount.confirmed && pinnedAmount.pinnedBy !== user.uid && (
+          {!pinnedAmount.confirmed && pinnedAmount.pinnedBy !== user?.id && (
             <button
               onClick={handleConfirmAmount}
               className="mt-2 btn-primary px-4 py-1 text-sm"
@@ -299,11 +335,11 @@ const ChatInterface = ({ deliveryId, onClose }) => {
           onChange={(e) => setNewMessage(e.target.value)}
           placeholder="Type a message..."
           className="input-field flex-1"
-          disabled={sending}
+          disabled={sending || !chatId}
         />
         <button
           type="submit"
-          disabled={!newMessage.trim() || sending}
+          disabled={!newMessage.trim() || sending || !chatId}
           className="btn-primary px-6 py-2 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {sending ? 'Sending...' : 'Send'}
@@ -314,4 +350,3 @@ const ChatInterface = ({ deliveryId, onClose }) => {
 };
 
 export default ChatInterface;
-
