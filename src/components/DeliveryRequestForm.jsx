@@ -105,7 +105,7 @@ const DeliveryRequestForm = () => {
       }
 
       // Get current session to ensure token is fresh
-      let { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      let { data: { session } } = await supabase.auth.getSession();
       
       // If no session, try to refresh
       if (!session || !session.user) {
