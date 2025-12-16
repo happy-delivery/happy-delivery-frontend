@@ -81,28 +81,49 @@ export const AuthProvider = ({ children }) => {
       if (!authData.user) throw new Error('Failed to create user');
 
       // User profile is automatically created by database trigger
-      // Wait a moment for the trigger to complete, then fetch the user data
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      // Fetch the automatically created user profile
-      try {
-        const createdUser = await db.users.get(authData.user.id);
-        setUserData(createdUser);
-      } catch (err) {
-        console.warn('User profile not yet created by trigger, will be created automatically');
-        // Profile will be created by trigger, set basic data for now
-        setUserData({
-          id: authData.user.id,
-          email,
-          full_name: fullName,
-          phone,
-          reward_points: 0,
-          total_deliveries: 0,
-          total_requests: 0,
-          rating: 0,
-        });
+      // Wait and retry fetching the user profile (trigger may take a moment)
+      let createdUser = null;
+      for (let i = 0; i < 5; i++) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        try {
+          createdUser = await db.users.get(authData.user.id);
+          break;
+        } catch (err) {
+          if (i === 4) {
+            // Last attempt failed, create profile manually as fallback
+            console.warn('Trigger did not create profile, creating manually');
+            try {
+              createdUser = await db.users.create({
+                id: authData.user.id,
+                email,
+                full_name: fullName,
+                phone,
+                reward_points: 0,
+                total_deliveries: 0,
+                total_requests: 0,
+                rating: 0,
+              });
+            } catch (createErr) {
+              console.error('Failed to create user profile:', createErr);
+              // Set basic data anyway
+              createdUser = {
+                id: authData.user.id,
+                email,
+                full_name: fullName,
+                phone,
+                reward_points: 0,
+                total_deliveries: 0,
+                total_requests: 0,
+                rating: 0,
+              };
+            }
+          }
+        }
       }
       
+      if (createdUser) {
+        setUserData(createdUser);
+      }
       setUser(authData.user);
 
       return { success: true };

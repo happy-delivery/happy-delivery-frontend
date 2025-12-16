@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { db } from '../utils/supabase';
+import { supabase, db } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { calculateDistance } from '../utils/geocoding';
 import MapPicker from './MapPicker';
@@ -91,9 +91,15 @@ const DeliveryRequestForm = () => {
         destinationLocation.lng
       );
 
+      // Get current session to ensure we're authenticated
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        throw new Error('Not authenticated. Please login again.');
+      }
+
       // Create delivery request
       const deliveryData = {
-        sender_id: user.id,
+        sender_id: session.user.id, // Use session user ID to ensure it matches auth.uid()
         delivery_partner_id: null,
         item_name: formData.itemName,
         phone: formData.phone,
