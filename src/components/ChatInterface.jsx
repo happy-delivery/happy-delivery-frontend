@@ -1,15 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc, arrayUnion, onSnapshot } from 'firebase/firestore';
 import { db } from '../utils/firebase';
 import { useAuth } from '../contexts/AuthContext';
-import {
-  initializeSocket,
-  joinDeliveryRoom,
-  leaveDeliveryRoom,
-  sendChatMessage,
-  onMessageReceived,
-  removeEventListener,
-} from '../utils/socket';
 
 const ChatInterface = ({ deliveryId, onClose }) => {
   const { user, userData } = useAuth();
@@ -29,67 +21,35 @@ const ChatInterface = ({ deliveryId, onClose }) => {
     scrollToBottom();
   }, [messages]);
 
-  // Initial load of chat messages
+  // Listen to chat messages in real-time via Firestore
   useEffect(() => {
     if (!deliveryId) return;
 
-    const fetchChat = async () => {
-      try {
-        const chatRef = doc(db, 'chats', deliveryId);
-        const chatSnap = await getDoc(chatRef);
-        if (chatSnap.exists()) {
-          const chatData = chatSnap.data();
-          setMessages(chatData.messages || []);
-          if (chatData.amountConfirmed && chatData.pinnedAmount) {
-            setPinnedAmount({
-              amount: chatData.pinnedAmount,
-              confirmed: true,
-            });
-          } else if (chatData.pinnedAmount && !chatData.amountConfirmed) {
-            setPinnedAmount({
-              amount: chatData.pinnedAmount,
-              confirmed: false,
-              pinnedBy: chatData.pinnedBy,
-            });
-          }
-        }
-      } catch (error) {
-        console.error('Error loading chat:', error);
-      }
-    };
+    const chatRef = doc(db, 'chats', deliveryId);
 
-    fetchChat();
+    const unsubscribe = onSnapshot(chatRef, (snapshot) => {
+      if (snapshot.exists()) {
+        const chatData = snapshot.data();
+        setMessages(chatData.messages || []);
+        if (chatData.amountConfirmed && chatData.pinnedAmount) {
+          setPinnedAmount({
+            amount: chatData.pinnedAmount,
+            confirmed: true,
+          });
+        } else if (chatData.pinnedAmount && !chatData.amountConfirmed) {
+          setPinnedAmount({
+            amount: chatData.pinnedAmount,
+            confirmed: false,
+            pinnedBy: chatData.pinnedBy,
+          });
+        } else {
+          setPinnedAmount(null);
+        }
+      }
+    });
+
+    return () => unsubscribe();
   }, [deliveryId]);
-
-  // Socket.io real-time updates
-  useEffect(() => {
-    if (!deliveryId || !user) return;
-
-    let initialized = false;
-
-    const setupSocket = async () => {
-      const socket = await initializeSocket();
-      if (!socket) return;
-
-      initialized = true;
-      joinDeliveryRoom(deliveryId);
-
-      onMessageReceived(({ deliveryId: incomingId, message }) => {
-        if (incomingId === deliveryId) {
-          setMessages((prev) => [...prev, message]);
-        }
-      });
-    };
-
-    setupSocket();
-
-    return () => {
-      if (initialized) {
-        leaveDeliveryRoom(deliveryId);
-        removeEventListener('message-received');
-      }
-    };
-  }, [deliveryId, user]);
 
   // Send message
   const handleSendMessage = async (e) => {
@@ -98,26 +58,23 @@ const ChatInterface = ({ deliveryId, onClose }) => {
 
     setSending(true);
     try {
-      const text = newMessage.trim();
+      const chatRef = doc(db, 'chats', deliveryId);
 
-      // Optimistic update
-      const optimisticMessage = {
+      const message = {
         id: Date.now().toString(),
         senderId: user.uid,
         senderName: userData.fullName,
-        text,
-        timestamp: Date.now(),
+        text: newMessage.trim(),
+        timestamp: new Date(),
         type: 'user',
       };
 
-      setMessages((prev) => [...prev, optimisticMessage]);
-      setNewMessage('');
-
-      // Send via socket (server will persist to Firestore and broadcast)
-      sendChatMessage(deliveryId, {
-        senderName: userData.fullName,
-        text,
+      await updateDoc(chatRef, {
+        messages: arrayUnion(message),
+        lastMessageAt: new Date(),
       });
+
+      setNewMessage('');
     } catch (error) {
       console.error('Error sending message:', error);
       alert('Failed to send message');
@@ -135,7 +92,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
 
     try {
       const chatRef = doc(db, 'chats', deliveryId);
-      
+
       await updateDoc(chatRef, {
         pinnedAmount: parseFloat(tempAmount),
         pinnedBy: user.uid,
