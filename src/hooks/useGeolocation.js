@@ -34,27 +34,42 @@ const useGeolocation = (watch = false, options = {}) => {
           setError('Location information unavailable. Please check your GPS/network connection.');
           break;
         case err.TIMEOUT:
-          setError('Location request timed out. Please ensure GPS is enabled and try again.');
+          setError('Location request timed out. Retrying with network location...');
+          // Retry with network-based location (faster)
+          navigator.geolocation.getCurrentPosition(
+            handleSuccess,
+            (retryErr) => {
+              console.error('Retry geolocation error:', retryErr);
+              setError('Unable to get your location. Please check your browser settings and try again.');
+              setLoading(false);
+            },
+            {
+              enableHighAccuracy: false,
+              timeout: 10000,
+              maximumAge: 5000,
+            }
+          );
           break;
         default:
           setError('An error occurred while retrieving location.');
       }
     };
 
+    // Use network-based location (WiFi/cellular) - much faster than GPS
     const geoOptions = {
-      enableHighAccuracy: true, // Need accurate location initially
-      timeout: 20000, // 20 seconds timeout (more reasonable for initial load)
-      maximumAge: 10000, // Use cached position for 10 seconds
+      enableHighAccuracy: false, // Use network location (WiFi/cell towers) - faster
+      timeout: 10000, // 10 seconds should be enough for network location
+      maximumAge: 5000, // Use cached position for 5 seconds
       ...options,
     };
 
     setLoading(true);
 
     if (watch) {
-      // For continuous tracking, use less accurate but battery-friendly settings
+      // For continuous tracking, use network location to save battery
       const watchOptions = {
-        enableHighAccuracy: false, // Save battery for continuous tracking
-        timeout: 15000,
+        enableHighAccuracy: false,
+        timeout: 10000,
         maximumAge: 30000,
         ...options,
       };
@@ -69,7 +84,7 @@ const useGeolocation = (watch = false, options = {}) => {
         navigator.geolocation.clearWatch(watchId);
       };
     } else {
-      // For single location request, get accurate position
+      // For single location request, use fast network location
       navigator.geolocation.getCurrentPosition(
         handleSuccess,
         handleError,
