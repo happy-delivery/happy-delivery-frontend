@@ -48,22 +48,10 @@ const Sender = () => {
 
     fetchDelivery();
     
-    // Poll every 20 seconds (reduced to save battery)
-    const interval = setInterval(() => {
-      // Only poll if page is visible
-      if (!document.hidden) fetchDelivery();
-    }, 20000);
-    
-    // Check immediately when page becomes visible
-    const handleVisibilityChange = () => {
-      if (!document.hidden) fetchDelivery();
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    // Poll every 10 seconds instead of real-time
+    const interval = setInterval(fetchDelivery, 10000);
 
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
+    return () => clearInterval(interval);
   }, [deliveryId, user, navigate]);
 
   // Handle item verification
