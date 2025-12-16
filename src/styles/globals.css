@@ -15,6 +15,12 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow-x: hidden; /* Prevent horizontal overflow on any interaction */
+    -webkit-text-size-adjust: 100%; /* Prevent text scaling on mobile */
+  }
+  
+  /* Prevent auto-zoom on input focus on mobile */
+  input, textarea, select {
+    font-size: 16px !important;
   }
 
   html, body, #root {
@@ -38,7 +44,8 @@
   }
 
   .input-field {
-    @apply w-full px-4 py-3 bg-white border border-gray-200 focus:outline-none focus:border-gray-400 transition-all text-sm;
+    @apply w-full px-4 py-3 bg-white border border-gray-200 focus:outline-none focus:border-gray-400 transition-all;
+    font-size: 16px; /* Prevent mobile zoom on input focus */
   }
 
   .card {

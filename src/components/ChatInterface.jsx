@@ -21,63 +21,37 @@ const ChatInterface = ({ deliveryId, onClose }) => {
     scrollToBottom();
   }, [messages]);
 
-  // Listen to chat messages in real-time via Firestore
+  // Listen to chat messages - simplified for speed
   useEffect(() => {
     if (!deliveryId) return;
 
     const chatRef = doc(db, 'chats', deliveryId);
 
-    const unsubscribe = onSnapshot(
-      chatRef,
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const chatData = snapshot.data();
-          const firestoreMessages = chatData.messages || [];
-          
-          // Keep pending messages (optimistic updates) and merge with Firestore messages
-          setMessages(prev => {
-            const pending = prev.filter(m => m.pending);
-            // Remove duplicates - Firestore messages take priority
-            const merged = [...pending, ...firestoreMessages];
-            const seen = new Set();
-            return merged.filter(m => {
-              if (m.pending) return true; // Always keep pending
-              const key = `${m.senderId}-${m.text}-${m.timestamp?.seconds || m.timestamp}`;
-              if (seen.has(key)) return false;
-              seen.add(key);
-              return true;
-            }).sort((a, b) => {
-              const timeA = a.timestamp?.seconds ? a.timestamp.seconds * 1000 : new Date(a.timestamp).getTime();
-              const timeB = b.timestamp?.seconds ? b.timestamp.seconds * 1000 : new Date(b.timestamp).getTime();
-              return timeA - timeB;
-            });
+    const unsubscribe = onSnapshot(chatRef, (snapshot) => {
+      if (snapshot.exists()) {
+        const chatData = snapshot.data();
+        // Directly set messages - remove complex merging for speed
+        setMessages(chatData.messages || []);
+        
+        // Handle pinned amount
+        if (chatData.amountConfirmed && chatData.pinnedAmount) {
+          setPinnedAmount({ amount: chatData.pinnedAmount, confirmed: true });
+        } else if (chatData.pinnedAmount && !chatData.amountConfirmed) {
+          setPinnedAmount({
+            amount: chatData.pinnedAmount,
+            confirmed: false,
+            pinnedBy: chatData.pinnedBy,
           });
-          
-          if (chatData.amountConfirmed && chatData.pinnedAmount) {
-            setPinnedAmount({
-              amount: chatData.pinnedAmount,
-              confirmed: true,
-            });
-          } else if (chatData.pinnedAmount && !chatData.amountConfirmed) {
-            setPinnedAmount({
-              amount: chatData.pinnedAmount,
-              confirmed: false,
-              pinnedBy: chatData.pinnedBy,
-            });
-          } else {
-            setPinnedAmount(null);
-          }
+        } else {
+          setPinnedAmount(null);
         }
-      },
-      (error) => {
-        console.error('Chat listener error:', error);
       }
-    );
+    });
 
     return () => unsubscribe();
   }, [deliveryId]);
 
-  // Send message with optimistic UI
+  // Send message - fast and simple
   const handleSendMessage = async (e) => {
     e.preventDefault();
     if (!newMessage.trim() || sending) return;
@@ -86,21 +60,8 @@ const ChatInterface = ({ deliveryId, onClose }) => {
     setNewMessage(''); // Clear input immediately
     setSending(true);
 
-    // Optimistic update - show message immediately
-    const tempMessage = {
-      id: `temp-${Date.now()}`,
-      senderId: user.uid,
-      senderName: userData.fullName,
-      text: messageText,
-      timestamp: new Date(),
-      type: 'user',
-      pending: true, // Mark as pending
-    };
-    setMessages(prev => [...prev, tempMessage]);
-
     try {
       const chatRef = doc(db, 'chats', deliveryId);
-
       const message = {
         id: Date.now().toString(),
         senderId: user.uid,
@@ -110,19 +71,12 @@ const ChatInterface = ({ deliveryId, onClose }) => {
         type: 'user',
       };
 
-      // Fire and forget - don't wait for response
-      updateDoc(chatRef, {
+      await updateDoc(chatRef, {
         messages: arrayUnion(message),
         lastMessageAt: new Date(),
-      }).catch(error => {
-        console.error('Error sending message:', error);
-        // Remove optimistic message on error
-        setMessages(prev => prev.filter(m => m.id !== tempMessage.id));
-        alert('Failed to send message. Please try again.');
       });
     } catch (error) {
       console.error('Error sending message:', error);
-      setMessages(prev => prev.filter(m => m.id !== tempMessage.id));
       alert('Failed to send message');
     } finally {
       setSending(false);
@@ -233,19 +187,15 @@ const ChatInterface = ({ deliveryId, onClose }) => {
                   : message.senderId === user.uid
                   ? 'message-sent'
                   : 'message-received'
-              } ${message.pending ? 'opacity-70' : ''}`}
+              }`}
             >
               {message.type !== 'system' && (
                 <p className="text-xs opacity-75 mb-1">{message.senderName}</p>
               )}
               <p>{message.text}</p>
-              {message.pending ? (
-                <p className="text-xs opacity-60 mt-1 italic">Sending...</p>
-              ) : (
-                <p className="text-xs opacity-60 mt-1">
-                  {new Date(message.timestamp?.seconds * 1000 || message.timestamp).toLocaleTimeString()}
-                </p>
-              )}
+              <p className="text-xs opacity-60 mt-1">
+                {new Date(message.timestamp?.seconds * 1000 || message.timestamp).toLocaleTimeString()}
+              </p>
             </div>
           ))
         )}

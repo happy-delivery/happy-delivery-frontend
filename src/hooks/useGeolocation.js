@@ -28,9 +28,9 @@ const useGeolocation = (watch = false, options = {}) => {
     };
 
     const geoOptions = {
-      enableHighAccuracy: true,
+      enableHighAccuracy: false, // Save battery - don't need GPS precision
       timeout: 10000,
-      maximumAge: 0,
+      maximumAge: 30000, // Cache for 30 seconds to reduce battery drain
       ...options,
     };
 
