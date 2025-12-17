@@ -46,7 +46,16 @@ export const AuthProvider = ({ children }) => {
         
         if (session?.user) {
           setUser(session.user);
-          loadUserData(session.user.id).finally(() => {
+          // Load user data with timeout protection
+          Promise.race([
+            loadUserData(session.user.id),
+            new Promise((resolve) => setTimeout(resolve, 5000)) // 5 second max
+          ]).finally(() => {
+            if (mounted) {
+              setLoading(false);
+            }
+          }).catch(() => {
+            // Ignore errors, loading will be set to false in finally
             if (mounted) {
               setLoading(false);
             }
@@ -76,16 +85,25 @@ export const AuthProvider = ({ children }) => {
       
       if (session?.user) {
         setUser(session.user);
-        try {
-          await loadUserData(session.user.id);
-        } catch (err) {
-          console.error('Error loading user data:', err);
-        }
+        // Load user data with timeout protection
+        Promise.race([
+          loadUserData(session.user.id),
+          new Promise((resolve) => setTimeout(resolve, 5000)) // 5 second max
+        ]).finally(() => {
+          if (mounted) {
+            setLoading(false);
+          }
+        }).catch(() => {
+          // Ignore errors, loading will be set to false in finally
+          if (mounted) {
+            setLoading(false);
+          }
+        });
       } else {
         setUser(null);
         setUserData(null);
+        setLoading(false);
       }
-      setLoading(false);
     });
 
     return () => {
@@ -98,9 +116,9 @@ export const AuthProvider = ({ children }) => {
   // Load user data from database
   const loadUserData = async (userId) => {
     try {
-      // Set a longer timeout for the database call (15 seconds)
+      // Set a shorter timeout for the database call (3 seconds)
       const timeoutPromise = new Promise((_, reject) => 
-        setTimeout(() => reject(new Error('Database query timeout')), 15000)
+        setTimeout(() => reject(new Error('Database query timeout')), 3000)
       );
       
       const userData = await Promise.race([
@@ -110,59 +128,11 @@ export const AuthProvider = ({ children }) => {
       
       if (userData) {
         setUserData(userData);
-      } else {
-        // If user profile doesn't exist, try to create it
-        console.warn('User profile not found, attempting to create...');
-        try {
-          const { data: { user: authUser } } = await supabase.auth.getUser();
-          if (authUser) {
-            // Check if user already exists before creating (avoid duplicate key error)
-            try {
-              const existing = await db.users.get(userId);
-              if (existing) {
-                setUserData(existing);
-                return;
-              }
-            } catch (checkErr) {
-              // User doesn't exist, continue to create
-            }
-            
-            const newProfile = await db.users.create({
-              id: userId,
-              email: authUser.email || '',
-              full_name: authUser.user_metadata?.full_name || 'User',
-              phone: authUser.user_metadata?.phone || null,
-              reward_points: 0,
-              total_deliveries: 0,
-              total_requests: 0,
-              rating: 0,
-            });
-            if (newProfile) {
-              setUserData(newProfile);
-            }
-          }
-        } catch (createErr) {
-          // Check if it's a duplicate key error (user already exists)
-          if (createErr.code === '23505' || createErr.message?.includes('duplicate key')) {
-            console.warn('User profile already exists, fetching...');
-            try {
-              const existing = await db.users.get(userId);
-              if (existing) {
-                setUserData(existing);
-              }
-            } catch (fetchErr) {
-              console.error('Failed to fetch existing user profile:', fetchErr);
-            }
-          } else {
-            console.error('Failed to create user profile in loadUserData:', createErr);
-          }
-          // Don't throw - user might not have permission, that's okay
-        }
+        return;
       }
     } catch (err) {
-      // If timeout, try to fetch user data one more time without timeout
-      if (err.message === 'Database query timeout') {
-        console.warn('Database query timeout, retrying without timeout...');
+      // If timeout or error, try once more without timeout
+      if (err.message === 'Database query timeout' || err.code) {
         try {
           const userData = await db.users.get(userId);
           if (userData) {
@@ -170,11 +140,58 @@ export const AuthProvider = ({ children }) => {
             return;
           }
         } catch (retryErr) {
-          console.error('Retry also failed:', retryErr);
+          // Ignore retry errors
         }
       }
-      console.error('Error fetching user data:', err);
-      // User might not exist yet, that's okay - don't throw, just log
+    }
+    
+    // If user profile doesn't exist, try to create it (non-blocking)
+    try {
+      const { data: { user: authUser } } = await supabase.auth.getUser();
+      if (authUser) {
+        // Check if user already exists before creating
+        try {
+          const existing = await db.users.get(userId);
+          if (existing) {
+            setUserData(existing);
+            return;
+          }
+        } catch (checkErr) {
+          // User doesn't exist, continue to create
+        }
+        
+        try {
+          const newProfile = await db.users.create({
+            id: userId,
+            email: authUser.email || '',
+            full_name: authUser.user_metadata?.full_name || 'User',
+            phone: authUser.user_metadata?.phone || null,
+            reward_points: 0,
+            total_deliveries: 0,
+            total_requests: 0,
+            rating: 0,
+          });
+          if (newProfile) {
+            setUserData(newProfile);
+          }
+        } catch (createErr) {
+          // Check if it's a duplicate key error (user already exists)
+          if (createErr.code === '23505' || createErr.message?.includes('duplicate key')) {
+            try {
+              const existing = await db.users.get(userId);
+              if (existing) {
+                setUserData(existing);
+              }
+            } catch (fetchErr) {
+              // Ignore fetch errors
+            }
+          }
+          // Don't throw - profile creation is optional
+        }
+      }
+    } catch (err) {
+      // Ignore all errors - user profile creation is optional
+      // The app should work even without userData
     }
   };
 
