@@ -105,6 +105,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
     };
 
     loadChat();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deliveryId]);
 
   // Subscribe to real-time messages
