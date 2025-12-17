@@ -182,6 +182,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
     return () => {
       supabase.removeChannel(channel);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId]);
 
   // Subscribe to chat updates (for pinned amount)
