@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import Navigation from '../components/Navigation';
 import DeliveryMap from '../components/DeliveryMap';
 import ChatInterface from '../components/ChatInterface';
+import api from '../utils/api';
 
 const Sender = () => {
   const navigate = useNavigate();
@@ -83,6 +84,7 @@ const Sender = () => {
     if (!delivery) return;
 
     try {
+      // Update to completed status with completed_at timestamp
       await db.deliveries.update(deliveryId, {
         status: 'completed',
         completed_at: new Date().toISOString(),
@@ -92,7 +94,20 @@ const Sender = () => {
       navigate(`/completion?deliveryId=${deliveryId}`);
     } catch (error) {
       console.error('Error confirming delivery:', error);
-      alert('Failed to confirm delivery');
+      // If completed_at column doesn't exist, try with delivered_at
+      if (error.message?.includes('completed_at')) {
+        try {
+          await db.deliveries.update(deliveryId, {
+            status: 'completed',
+            delivered_at: new Date().toISOString(),
+          });
+          navigate(`/completion?deliveryId=${deliveryId}`);
+        } catch (fallbackError) {
+          alert('Failed to confirm delivery: ' + (fallbackError.message || 'Unknown error'));
+        }
+      } else {
+        alert('Failed to confirm delivery: ' + (error.message || 'Unknown error'));
+      }
     }
   };
 
@@ -120,16 +135,20 @@ const Sender = () => {
 
   // Handle cancellation
   const handleCancel = async () => {
-    if (!delivery) return;
+    if (!delivery || !user) return;
 
     let message = '';
+    let buttonText = 'Cancel Delivery';
 
     if (delivery.status === 'pending') {
       message = 'Are you sure you want to cancel this delivery request?';
+      buttonText = 'Cancel Request';
     } else if (delivery.status === 'accepted') {
       message = 'Delivery partner is on the way. Cancel anyway? You may need to negotiate cancellation charges in chat.';
-    } else if (delivery.status === 'verified' || delivery.status === 'in_transit') {
-      message = 'Item verification is complete. Emergency cancellation may cause disputes. Continue?';
+      buttonText = 'Cancel Delivery';
+    } else if (delivery.status === 'picked_up' || delivery.status === 'in_transit') {
+      message = 'Item verification is complete. Emergency cancellation may cause disputes. Waiting for the delivery-partner to confirm';
+      buttonText = 'Emergency Cancel';
     } else {
       alert('Delivery cannot be cancelled in current status');
       return;
@@ -139,18 +158,21 @@ const Sender = () => {
     if (!confirmed) return;
 
     try {
-      await db.deliveries.update(deliveryId, {
-        status: 'cancelled',
+      // Use API endpoint for cancellation to ensure proper RLS handling
+      const response = await api.put(`/api/deliveries/${deliveryId}/cancel`, {
+        reason: delivery.status === 'picked_up' || delivery.status === 'in_transit' 
+          ? 'Emergency cancellation by sender' 
+          : 'Cancelled by sender',
         cancelled_by: user.id,
-        cancelled_at: new Date().toISOString(),
-        cancellation_reason: 'Cancelled by sender',
       });
 
-      alert('Delivery cancelled successfully');
-      navigate('/');
+      if (response.data) {
+        alert('Delivery cancelled successfully');
+        navigate('/');
+      }
     } catch (error) {
       console.error('Error cancelling delivery:', error);
-      alert('Failed to cancel delivery');
+      alert('Failed to cancel delivery: ' + (error.response?.data?.error || error.message || 'Unknown error'));
     }
   };
 
@@ -322,14 +344,16 @@ const Sender = () => {
 
         {/* Cancel Button */}
         {!['completed', 'cancelled'].includes(delivery.status) && (
-          <div className="text-center">
+          <div className="text-center mb-6">
             <button
               onClick={handleCancel}
-              className="btn-outline px-8 py-3 text-red-600 border-red-600 hover:bg-red-50"
+              className="btn-outline px-4 sm:px-8 py-3 text-red-600 border-red-600 hover:bg-red-50 w-full sm:w-auto text-sm sm:text-base rounded-lg font-medium"
             >
-              {delivery.status === 'verified' || delivery.status === 'in_transit'
+              {delivery.status === 'picked_up' || delivery.status === 'in_transit'
                 ? 'Emergency Cancel'
-                : 'Cancel Delivery'}
+                : delivery.status === 'accepted'
+                ? 'Cancel Delivery'
+                : 'Cancel Request'}
             </button>
           </div>
         )}

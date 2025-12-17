@@ -192,16 +192,10 @@ const ChatInterface = ({ deliveryId, onClose }) => {
 
     try {
       const amount = parseFloat(tempAmount);
-
-      // Update chat with pinned amount
-      const { error: chatError } = await supabase
-        .from('chats')
-        .update({ agreed_amount: amount })
-        .eq('id', chatId)
-        .select()
-        .single();
-
-      if (chatError) throw chatError;
+      // Update chat with pinned amount using db helper
+      await db.chats.update(chatId, {
+        agreed_amount: amount,
+      });
 
       // Add system message
       await db.chats.addMessage(chatId, {
@@ -210,15 +204,31 @@ const ChatInterface = ({ deliveryId, onClose }) => {
         is_system: true,
       });
 
+      // Update local state - the real-time subscription will also update it
       setPinnedAmount({
         amount: amount,
         confirmed: false,
         pinnedBy: user.id,
       });
       setTempAmount('');
+      
+      // Reload messages to show the system message
+      try {
+        const existingMessages = await db.chats.getMessages(chatId);
+        setMessages(existingMessages.map(msg => ({
+          id: msg.id,
+          senderId: msg.sender_id,
+          senderName: msg.sender_id === 'system' ? 'System' : (msg.sender_id === user.id ? (userData?.full_name || 'You') : 'User'),
+          text: msg.content,
+          timestamp: msg.created_at,
+          type: msg.is_system ? 'system' : 'user',
+        })));
+      } catch (err) {
+        console.error('Error reloading messages:', err);
+      }
     } catch (error) {
       console.error('Error pinning amount:', error);
-      alert('Failed to pin amount');
+      alert('Failed to pin amount: ' + (error.message || 'Unknown error'));
     }
   };
 
@@ -227,10 +237,9 @@ const ChatInterface = ({ deliveryId, onClose }) => {
     if (!chatId || !pinnedAmount) return;
 
     try {
-      // Update delivery agreed amount
-      await db.deliveries.update(deliveryId, {
-        // Note: We don't have agreed_amount field in deliveries, using delivery_amount
-        // You may want to add agreed_amount to the schema
+      // Mark the amount as confirmed in the chat
+      await db.chats.update(chatId, {
+        agreed_amount: pinnedAmount.amount,
       });
 
       // Add system message
@@ -240,13 +249,29 @@ const ChatInterface = ({ deliveryId, onClose }) => {
         is_system: true,
       });
 
+      // Update local state
       setPinnedAmount({
         ...pinnedAmount,
         confirmed: true,
       });
+      
+      // Reload messages to show the system message
+      try {
+        const existingMessages = await db.chats.getMessages(chatId);
+        setMessages(existingMessages.map(msg => ({
+          id: msg.id,
+          senderId: msg.sender_id,
+          senderName: msg.sender_id === 'system' ? 'System' : (msg.sender_id === user.id ? (userData?.full_name || 'You') : 'User'),
+          text: msg.content,
+          timestamp: msg.created_at,
+          type: msg.is_system ? 'system' : 'user',
+        })));
+      } catch (err) {
+        console.error('Error reloading messages:', err);
+      }
     } catch (error) {
       console.error('Error confirming amount:', error);
-      alert('Failed to confirm amount');
+      alert('Failed to confirm amount: ' + (error.message || 'Unknown error'));
     }
   };
 

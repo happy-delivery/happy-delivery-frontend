@@ -116,6 +116,17 @@ export const AuthProvider = ({ children }) => {
         try {
           const { data: { user: authUser } } = await supabase.auth.getUser();
           if (authUser) {
+            // Check if user already exists before creating (avoid duplicate key error)
+            try {
+              const existing = await db.users.get(userId);
+              if (existing) {
+                setUserData(existing);
+                return;
+              }
+            } catch (checkErr) {
+              // User doesn't exist, continue to create
+            }
+            
             const newProfile = await db.users.create({
               id: userId,
               email: authUser.email || '',
@@ -131,14 +142,39 @@ export const AuthProvider = ({ children }) => {
             }
           }
         } catch (createErr) {
-          console.error('Failed to create user profile in loadUserData:', createErr);
+          // Check if it's a duplicate key error (user already exists)
+          if (createErr.code === '23505' || createErr.message?.includes('duplicate key')) {
+            console.warn('User profile already exists, fetching...');
+            try {
+              const existing = await db.users.get(userId);
+              if (existing) {
+                setUserData(existing);
+              }
+            } catch (fetchErr) {
+              console.error('Failed to fetch existing user profile:', fetchErr);
+            }
+          } else {
+            console.error('Failed to create user profile in loadUserData:', createErr);
+          }
           // Don't throw - user might not have permission, that's okay
         }
       }
     } catch (err) {
+      // If timeout, try to fetch user data one more time without timeout
+      if (err.message === 'Database query timeout') {
+        console.warn('Database query timeout, retrying without timeout...');
+        try {
+          const userData = await db.users.get(userId);
+          if (userData) {
+            setUserData(userData);
+            return;
+          }
+        } catch (retryErr) {
+          console.error('Retry also failed:', retryErr);
+        }
+      }
       console.error('Error fetching user data:', err);
       // User might not exist yet, that's okay - don't throw, just log
-      // Don't set loading to false here - let the timeout handle it
     }
   };
 

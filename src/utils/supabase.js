@@ -159,14 +159,24 @@ export const db = {
         .from('chats')
         .select('*')
         .eq('delivery_id', deliveryId)
-        .single();
-      if (error) throw error;
+        .maybeSingle(); // Use maybeSingle to return null instead of error if not found
+      if (error && error.code !== 'PGRST116') throw error; // PGRST116 = no rows returned
       return data;
     },
     create: async (chatData) => {
       const { data, error } = await supabase
         .from('chats')
         .insert(chatData)
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    update: async (chatId, updates) => {
+      const { data, error } = await supabase
+        .from('chats')
+        .update({ ...updates, updated_at: new Date().toISOString() })
+        .eq('id', chatId)
         .select()
         .single();
       if (error) throw error;

@@ -213,8 +213,11 @@ const DeliveryPartner = () => {
 
     // Determine cancellation message based on status
     let message = 'Are you sure you want to cancel this delivery?';
-    if (activeDelivery.status === 'verified' || activeDelivery.status === 'in_transit') {
-      message = 'Item verification is complete. Emergency cancellation may cause disputes. Are you sure you want to cancel?';
+    let buttonText = 'Cancel Delivery';
+    
+    if (activeDelivery.status === 'picked_up' || activeDelivery.status === 'in_transit') {
+      message = 'Item verification is complete. Emergency cancellation may cause disputes. Waiting for the delivery-partner to confirm';
+      buttonText = 'Emergency Cancel';
     }
 
     const confirmed = window.confirm(message);
@@ -222,8 +225,8 @@ const DeliveryPartner = () => {
 
     try {
       // Use API endpoint for cancellation to ensure proper RLS handling
-      const response = await api.post(`/deliveries/${activeDelivery.id}/cancel`, {
-        reason: activeDelivery.status === 'verified' || activeDelivery.status === 'in_transit' 
+      const response = await api.put(`/api/deliveries/${activeDelivery.id}/cancel`, {
+        reason: activeDelivery.status === 'picked_up' || activeDelivery.status === 'in_transit' 
           ? 'Emergency cancellation by delivery partner' 
           : 'Cancelled by delivery partner',
       });
@@ -231,8 +234,12 @@ const DeliveryPartner = () => {
       if (response.data) {
         alert('Delivery cancelled successfully');
         setActiveDelivery(null);
+        setDeliveries([]);
+        setSelectedDelivery(null);
         // Refresh nearby deliveries to show this one again if it was pending
-        await fetchNearbyDeliveries();
+        if (geoLocation) {
+          await fetchNearbyDeliveries();
+        }
       }
     } catch (error) {
       console.error('Error cancelling delivery:', error);
@@ -254,6 +261,20 @@ const DeliveryPartner = () => {
               <p className="text-sm mt-1">
                 Status: {activeDelivery.status.replace('_', ' ').toUpperCase()}
               </p>
+            </div>
+
+            {/* Map with Active Delivery Route - Keep visible */}
+            <div className="bg-white rounded-3xl shadow-medium p-6 mb-6">
+              <h3 className="text-h3 font-semibold mb-4">Delivery Route</h3>
+              {activeDelivery && (
+                <DeliveryMap
+                  deliveries={[activeDelivery]}
+                  userLocation={geoLocation}
+                  selectedDelivery={activeDelivery}
+                  partnerLocation={geoLocation}
+                  height="400px"
+                />
+              )}
             </div>
 
             <div className="bg-white rounded-3xl shadow-medium p-6 mb-6">
@@ -354,12 +375,14 @@ const DeliveryPartner = () => {
 
             {/* Cancel Button */}
             {activeDelivery.status !== 'delivered' && activeDelivery.status !== 'completed' && (
-              <div className="text-center">
+              <div className="text-center mb-6">
                 <button
                   onClick={handleCancelDelivery}
-                  className="btn-outline px-8 py-3 text-red-600 border-red-600 hover:bg-red-50"
+                  className="btn-outline px-4 sm:px-8 py-3 text-red-600 border-red-600 hover:bg-red-50 w-full sm:w-auto text-sm sm:text-base rounded-lg font-medium"
                 >
-                  Cancel Delivery
+                  {activeDelivery.status === 'picked_up' || activeDelivery.status === 'in_transit'
+                    ? 'Emergency Cancel'
+                    : 'Cancel Delivery'}
                 </button>
               </div>
             )}
