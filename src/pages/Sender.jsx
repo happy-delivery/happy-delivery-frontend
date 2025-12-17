@@ -138,17 +138,13 @@ const Sender = () => {
     if (!delivery || !user) return;
 
     let message = '';
-    let buttonText = 'Cancel Delivery';
 
     if (delivery.status === 'pending') {
       message = 'Are you sure you want to cancel this delivery request?';
-      buttonText = 'Cancel Request';
     } else if (delivery.status === 'accepted') {
       message = 'Delivery partner is on the way. Cancel anyway? You may need to negotiate cancellation charges in chat.';
-      buttonText = 'Cancel Delivery';
     } else if (delivery.status === 'picked_up' || delivery.status === 'in_transit') {
-      message = 'Item verification is complete. Emergency cancellation may cause disputes. Waiting for the delivery-partner to confirm';
-      buttonText = 'Emergency Cancel';
+      message = 'Item verification is complete. Emergency cancellation may cause disputes. Are you sure you want to cancel?';
     } else {
       alert('Delivery cannot be cancelled in current status');
       return;
