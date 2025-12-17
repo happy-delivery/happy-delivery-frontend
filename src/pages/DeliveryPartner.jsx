@@ -213,11 +213,9 @@ const DeliveryPartner = () => {
 
     // Determine cancellation message based on status
     let message = 'Are you sure you want to cancel this delivery?';
-    let buttonText = 'Cancel Delivery';
     
     if (activeDelivery.status === 'picked_up' || activeDelivery.status === 'in_transit') {
-      message = 'Item verification is complete. Emergency cancellation may cause disputes. Waiting for the delivery-partner to confirm';
-      buttonText = 'Emergency Cancel';
+      message = 'Item verification is complete. Emergency cancellation may cause disputes. Are you sure you want to cancel?';
     }
 
     const confirmed = window.confirm(message);

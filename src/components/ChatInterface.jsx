@@ -129,11 +129,12 @@ const ChatInterface = ({ deliveryId, onClose }) => {
         },
         (payload) => {
           const updated = payload.new;
-          if (updated.agreed_amount) {
-            setPinnedAmount({
+          if (updated.agreed_amount !== null && updated.agreed_amount !== undefined) {
+            setPinnedAmount(prev => ({
               amount: updated.agreed_amount,
-              confirmed: true,
-            });
+              confirmed: prev?.confirmed || false,
+              pinnedBy: prev?.pinnedBy,
+            }));
           }
         }
       )
