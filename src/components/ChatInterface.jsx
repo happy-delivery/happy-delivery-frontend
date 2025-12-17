@@ -245,8 +245,33 @@ const ChatInterface = ({ deliveryId, onClose }) => {
         is_system: false,
       });
 
-      // Remove temp message and add real one
+      // Remove temp message - real-time subscription will add the actual message
       setMessages(prev => prev.filter(m => m.id !== tempMessage.id));
+      
+      // The real-time subscription should handle adding the message, but if it doesn't, add it manually after a delay
+      setTimeout(() => {
+        setMessages(prev => {
+          // Check if message was already added by real-time subscription
+          const messageExists = prev.some(m => 
+            m.senderId === user.id && 
+            m.text === messageText && 
+            Math.abs(new Date(m.timestamp).getTime() - Date.now()) < 5000
+          );
+          
+          if (!messageExists) {
+            // Add the message manually if real-time didn't work
+            return [...prev, {
+              id: `manual-${Date.now()}`,
+              senderId: user.id,
+              senderName: userData?.full_name || 'You',
+              text: messageText,
+              timestamp: new Date().toISOString(),
+              type: 'user',
+            }];
+          }
+          return prev;
+        });
+      }, 1000); // 1 second delay to let real-time subscription work first
     } catch (error) {
       console.error('Error sending message:', error);
       setMessages(prev => prev.filter(m => m.id !== tempMessage.id));
@@ -291,7 +316,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
         setMessages(existingMessages.map(msg => ({
           id: msg.id,
           senderId: msg.sender_id,
-          senderName: msg.sender_id === 'system' ? 'System' : (msg.sender_id === user.id ? (userData?.full_name || 'You') : 'User'),
+          senderName: msg.is_system ? 'System' : (msg.sender_id === user.id ? (userData?.full_name || 'You') : 'User'),
           text: msg.content,
           timestamp: msg.created_at,
           type: msg.is_system ? 'system' : 'user',
@@ -334,7 +359,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
         setMessages(existingMessages.map(msg => ({
           id: msg.id,
           senderId: msg.sender_id,
-          senderName: msg.sender_id === 'system' ? 'System' : (msg.sender_id === user.id ? (userData?.full_name || 'You') : 'User'),
+          senderName: msg.is_system ? 'System' : (msg.sender_id === user.id ? (userData?.full_name || 'You') : 'User'),
           text: msg.content,
           timestamp: msg.created_at,
           type: msg.is_system ? 'system' : 'user',
