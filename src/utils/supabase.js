@@ -177,10 +177,10 @@ export const db = {
         .from('chats')
         .update({ ...updates, updated_at: new Date().toISOString() })
         .eq('id', chatId)
-        .select()
-        .single();
+        .select();
       if (error) throw error;
-      return data;
+      // Return first result or null if no rows updated
+      return data && data.length > 0 ? data[0] : null;
     },
     addMessage: async (chatId, messageData) => {
       const { data, error } = await supabase

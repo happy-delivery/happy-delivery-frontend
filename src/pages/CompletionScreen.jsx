@@ -52,10 +52,16 @@ const CompletionScreen = () => {
 
     setSubmitting(true);
     try {
+      // Only update rating (feedback column doesn't exist in schema)
       await db.deliveries.update(deliveryId, {
         rating,
-        feedback: feedback.trim() || null,
       });
+      
+      // Store feedback in a separate way if needed (could add to schema later)
+      // For now, just log it or store in a different table
+      if (feedback.trim()) {
+        console.log('Feedback (not stored):', feedback.trim());
+      }
 
       // Update partner's rating (you could add more sophisticated logic here)
       alert('Thank you for your feedback!');

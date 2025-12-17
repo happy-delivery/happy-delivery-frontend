@@ -77,32 +77,58 @@ const ChatInterface = ({ deliveryId, onClose }) => {
           table: 'messages',
           filter: `chat_id=eq.${chatId}`,
         },
-        async (payload) => {
+        async         (payload) => {
           const newMsg = payload.new;
-          // Fetch sender name if not system
+          // Determine sender name quickly without blocking database call
           let senderName = 'User';
-          if (newMsg.sender_id !== 'system') {
-            try {
-              const sender = await db.users.get(newMsg.sender_id);
-              senderName = sender?.full_name || 'User';
-            } catch (err) {
-              console.error('Error fetching sender name:', err);
-            }
-          } else {
+          if (newMsg.sender_id === 'system') {
             senderName = 'System';
+          } else if (newMsg.sender_id === user?.id) {
+            senderName = userData?.full_name || 'You';
           }
           
+          // Add message immediately (non-blocking)
           setMessages(prev => {
             // Avoid duplicates
             if (prev.some(m => m.id === newMsg.id)) return prev;
-            return [...prev, {
+            
+            // Check if we have this sender's name in existing messages (cache)
+            const existingMsg = prev.find(m => m.senderId === newMsg.sender_id);
+            const cachedName = existingMsg ? existingMsg.senderName : senderName;
+            
+            const newMessage = {
               id: newMsg.id,
               senderId: newMsg.sender_id,
-              senderName: senderName,
+              senderName: cachedName,
               text: newMsg.content,
               timestamp: newMsg.created_at,
               type: newMsg.is_system ? 'system' : 'user',
-            }];
+            };
+            
+            // If we don't have the name cached and it's not system/current user, fetch it asynchronously
+            if (newMsg.sender_id !== 'system' && newMsg.sender_id !== user?.id && !existingMsg) {
+              // Check cache first
+              if (senderNameCache.has(newMsg.sender_id)) {
+                const cachedName = senderNameCache.get(newMsg.sender_id);
+                setMessages(prevMsgs => prevMsgs.map(m => 
+                  m.id === newMsg.id ? { ...m, senderName: cachedName } : m
+                ));
+              } else {
+                // Fetch and cache
+                db.users.get(newMsg.sender_id).then(sender => {
+                  if (sender?.full_name) {
+                    senderNameCache.set(newMsg.sender_id, sender.full_name);
+                    setMessages(prevMsgs => prevMsgs.map(m => 
+                      m.id === newMsg.id ? { ...m, senderName: sender.full_name } : m
+                    ));
+                  }
+                }).catch(() => {
+                  // Ignore errors, keep default 'User'
+                });
+              }
+            }
+            
+            return [...prev, newMessage];
           });
         }
       )
