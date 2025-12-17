@@ -51,10 +51,10 @@ const ChatInterface = ({ deliveryId, onClose }) => {
         // Load existing messages
         const existingMessages = await db.chats.getMessages(chat.id);
         
-        // Get unique sender IDs (excluding system and current user)
+        // Get unique sender IDs (excluding system messages and current user)
         const uniqueSenderIds = [...new Set(
           existingMessages
-            .filter(msg => msg.sender_id !== 'system' && msg.sender_id !== user?.id)
+            .filter(msg => !msg.is_system && msg.sender_id !== user?.id)
             .map(msg => msg.sender_id)
         )];
         
@@ -82,7 +82,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
         // Map messages with sender names
         const messagesWithNames = existingMessages.map((msg) => {
           let senderName = 'User';
-          if (msg.sender_id === 'system') {
+          if (msg.is_system) {
             senderName = 'System';
           } else if (msg.sender_id === user?.id) {
             senderName = userData?.full_name || 'You';
@@ -122,11 +122,11 @@ const ChatInterface = ({ deliveryId, onClose }) => {
           table: 'messages',
           filter: `chat_id=eq.${chatId}`,
         },
-        async         (payload) => {
+        (payload) => {
           const newMsg = payload.new;
           // Determine sender name quickly without blocking database call
           let senderName = 'User';
-          if (newMsg.sender_id === 'system') {
+          if (newMsg.is_system) {
             senderName = 'System';
           } else if (newMsg.sender_id === user?.id) {
             senderName = userData?.full_name || 'You';
@@ -151,7 +151,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
             };
             
             // If we don't have the name cached and it's not system/current user, fetch it asynchronously
-            if (newMsg.sender_id !== 'system' && newMsg.sender_id !== user?.id && !existingMsg) {
+            if (!newMsg.is_system && newMsg.sender_id !== user?.id && !existingMsg) {
               // Check cache first
               if (senderNameCache.has(newMsg.sender_id)) {
                 const cachedName = senderNameCache.get(newMsg.sender_id);
@@ -270,11 +270,11 @@ const ChatInterface = ({ deliveryId, onClose }) => {
         agreed_amount: amount,
       });
 
-      // Add system message
+      // Add system message (use current user's ID as sender_id, but mark as system)
       await db.chats.addMessage(chatId, {
-        sender_id: 'system',
+        sender_id: user.id, // Use current user's ID (required by schema)
         content: `${userData?.full_name || 'User'} pinned amount: Rs. ${amount}`,
-        is_system: true,
+        is_system: true, // Mark as system message
       });
 
       // Update local state - the real-time subscription will also update it
@@ -315,11 +315,11 @@ const ChatInterface = ({ deliveryId, onClose }) => {
         agreed_amount: pinnedAmount.amount,
       });
 
-      // Add system message
+      // Add system message (use current user's ID as sender_id, but mark as system)
       await db.chats.addMessage(chatId, {
-        sender_id: 'system',
+        sender_id: user.id, // Use current user's ID (required by schema)
         content: `Final agreed amount: Rs. ${pinnedAmount.amount}`,
-        is_system: true,
+        is_system: true, // Mark as system message
       });
 
       // Update local state
