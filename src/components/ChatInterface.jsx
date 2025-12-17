@@ -2,6 +2,9 @@ import { useState, useEffect, useRef } from 'react';
 import { supabase, db } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 
+// Cache for sender names to avoid repeated database calls (module-level cache)
+const senderNameCache = new Map();
+
 const ChatInterface = ({ deliveryId, onClose }) => {
   const { user, userData } = useAuth();
   const [messages, setMessages] = useState([]);
@@ -47,14 +50,55 @@ const ChatInterface = ({ deliveryId, onClose }) => {
 
         // Load existing messages
         const existingMessages = await db.chats.getMessages(chat.id);
-        setMessages(existingMessages.map(msg => ({
-          id: msg.id,
-          senderId: msg.sender_id,
-          senderName: msg.sender_id === 'system' ? 'System' : 'User',
-          text: msg.content,
-          timestamp: msg.created_at,
-          type: msg.is_system ? 'system' : 'user',
-        })));
+        
+        // Get unique sender IDs (excluding system and current user)
+        const uniqueSenderIds = [...new Set(
+          existingMessages
+            .filter(msg => msg.sender_id !== 'system' && msg.sender_id !== user?.id)
+            .map(msg => msg.sender_id)
+        )];
+        
+        // Fetch all sender names in one batch
+        const senderNamesMap = new Map();
+        if (uniqueSenderIds.length > 0) {
+          try {
+            const { data: senders, error: sendersError } = await supabase
+              .from('users')
+              .select('id, full_name')
+              .in('id', uniqueSenderIds);
+            
+            if (!sendersError && senders) {
+              senders.forEach(sender => {
+                const name = sender.full_name || 'User';
+                senderNamesMap.set(sender.id, name);
+                senderNameCache.set(sender.id, name);
+              });
+            }
+          } catch (err) {
+            console.error('Error fetching sender names:', err);
+          }
+        }
+        
+        // Map messages with sender names
+        const messagesWithNames = existingMessages.map((msg) => {
+          let senderName = 'User';
+          if (msg.sender_id === 'system') {
+            senderName = 'System';
+          } else if (msg.sender_id === user?.id) {
+            senderName = userData?.full_name || 'You';
+          } else {
+            senderName = senderNamesMap.get(msg.sender_id) || senderNameCache.get(msg.sender_id) || 'User';
+          }
+          return {
+            id: msg.id,
+            senderId: msg.sender_id,
+            senderName: senderName,
+            text: msg.content,
+            timestamp: msg.created_at,
+            type: msg.is_system ? 'system' : 'user',
+          };
+        });
+        setMessages(messagesWithNames);
       } catch (error) {
         console.error('Error loading chat:', error);
       }
