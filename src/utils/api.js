@@ -9,7 +9,7 @@ const api = axios.create({
   },
 });
 
-// Request interceptor to add auth token
+// Request interceptor: attach the current user's JWT to every request
 api.interceptors.request.use(
   async (config) => {
     const { data: { session } } = await supabase.auth.getSession();
@@ -18,25 +18,42 @@ api.interceptors.request.use(
     }
     return config;
   },
-  (error) => {
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
-// Response interceptor for error handling
+const MAX_RETRIES = 3;
+const RETRY_BASE_DELAY_MS = 1000;
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+// Response interceptor: retry transient failures with exponential backoff.
+// Only retries on network errors or 5xx responses — never on 4xx (client errors).
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response) {
-      console.error('API Error:', error.response.data);
-    } else if (error.request) {
-      console.error('Network Error:', error.request);
-    } else {
-      console.error('Error:', error.message);
+  async (error) => {
+    const config = error.config;
+
+    const isNetworkError = !error.response;
+    const isServerError = error.response && error.response.status >= 500;
+    const retryCount = config._retryCount || 0;
+
+    if ((isNetworkError || isServerError) && retryCount < MAX_RETRIES) {
+      config._retryCount = retryCount + 1;
+      const delay = RETRY_BASE_DELAY_MS * Math.pow(2, retryCount);
+      await sleep(delay);
+      return api(config);
     }
+
+    if (error.response) {
+      console.error('API Error:', error.response.status, error.response.data);
+    } else if (error.request) {
+      console.error('Network Error: no response received');
+    } else {
+      console.error('Request Error:', error.message);
+    }
+
     return Promise.reject(error);
   }
 );
 
 export default api;
-

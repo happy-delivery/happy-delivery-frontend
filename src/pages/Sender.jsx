@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { db } from '../utils/supabase';
+import { db, supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import Navigation from '../components/Navigation';
 import DeliveryMap from '../components/DeliveryMap';
 import ChatInterface from '../components/ChatInterface';
+import ErrorBoundary from '../components/ErrorBoundary';
+import { toast } from '../components/Toast';
 import api from '../utils/api';
 
 const Sender = () => {
@@ -18,12 +20,14 @@ const Sender = () => {
   const [loading, setLoading] = useState(true);
   const [verifying, setVerifying] = useState(false);
 
-  // Fetch delivery data (polling instead of real-time to save quota)
+  // Fetch delivery once, then subscribe to real-time updates
   useEffect(() => {
     if (!deliveryId) {
       navigate('/');
       return;
     }
+
+    let channel;
 
     const fetchDelivery = async () => {
       try {
@@ -31,24 +35,39 @@ const Sender = () => {
         setDelivery(deliveryData);
         setLoading(false);
 
-        // Check authorization
         if (deliveryData.sender_id !== user?.id) {
-          alert('Unauthorized access');
+          toast.error('Unauthorized access');
           navigate('/');
         }
       } catch (error) {
         console.error('Error fetching delivery:', error);
-        alert('Delivery not found');
+        toast.error('Delivery not found');
         navigate('/');
       }
     };
 
-    fetchDelivery();
-    
-    // Poll every 10 seconds instead of real-time
-    const interval = setInterval(fetchDelivery, 10000);
+    fetchDelivery().then(() => {
+      // Subscribe to real-time changes on this delivery after initial fetch
+      channel = supabase
+        .channel(`sender-delivery:${deliveryId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'deliveries',
+            filter: `id=eq.${deliveryId}`,
+          },
+          (payload) => {
+            setDelivery(payload.new);
+          }
+        )
+        .subscribe();
+    });
 
-    return () => clearInterval(interval);
+    return () => {
+      if (channel) supabase.removeChannel(channel);
+    };
   }, [deliveryId, user, navigate]);
 
   // Handle item verification
@@ -63,17 +82,16 @@ const Sender = () => {
           item_verified: true,
           item_verified_at: new Date().toISOString(),
         });
-        alert('Item verified! Delivery partner is now heading to destination.');
+        toast.success('Item verified! Delivery partner is now heading to destination.');
       } else {
-        // Handle rejection
-        alert('Item verification rejected. Please contact the delivery partner.');
         await db.deliveries.update(deliveryId, {
-          status: 'accepted', // Keep at accepted, waiting for partner to re-upload
+          status: 'accepted',
         });
+        toast.warning('Item verification rejected. Please contact the delivery partner.');
       }
     } catch (error) {
       console.error('Error verifying item:', error);
-      alert('Failed to verify item');
+      toast.error('Failed to verify item');
     } finally {
       setVerifying(false);
     }
@@ -84,17 +102,13 @@ const Sender = () => {
     if (!delivery) return;
 
     try {
-      // Update to completed status with completed_at timestamp
       await db.deliveries.update(deliveryId, {
         status: 'completed',
         completed_at: new Date().toISOString(),
       });
-
-      // Navigate to completion screen
       navigate(`/completion?deliveryId=${deliveryId}`);
     } catch (error) {
       console.error('Error confirming delivery:', error);
-      // If completed_at column doesn't exist, try with delivered_at
       if (error.message?.includes('completed_at')) {
         try {
           await db.deliveries.update(deliveryId, {
@@ -103,10 +117,10 @@ const Sender = () => {
           });
           navigate(`/completion?deliveryId=${deliveryId}`);
         } catch (fallbackError) {
-          alert('Failed to confirm delivery: ' + (fallbackError.message || 'Unknown error'));
+          toast.error('Failed to confirm delivery: ' + (fallbackError.message || 'Unknown error'));
         }
       } else {
-        alert('Failed to confirm delivery: ' + (error.message || 'Unknown error'));
+        toast.error('Failed to confirm delivery: ' + (error.message || 'Unknown error'));
       }
     }
   };
@@ -115,21 +129,16 @@ const Sender = () => {
   const handleDispute = async () => {
     if (!delivery) return;
 
-    const confirmed = window.confirm(
-      'Are you sure the item was not delivered? This will open a dispute.'
-    );
-
-    if (!confirmed) return;
+    if (!window.confirm('Are you sure the item was not delivered? This will open a dispute.')) {
+      return;
+    }
 
     try {
-      await db.deliveries.update(deliveryId, {
-        status: 'disputed',
-      });
-
-      alert('Dispute opened. Please resolve via chat or contact support.');
+      await db.deliveries.update(deliveryId, { status: 'disputed' });
+      toast.info('Dispute opened. Please resolve via chat or contact support.');
     } catch (error) {
       console.error('Error opening dispute:', error);
-      alert('Failed to open dispute');
+      toast.error('Failed to open dispute');
     }
   };
 
@@ -144,31 +153,27 @@ const Sender = () => {
     } else if (delivery.status === 'accepted') {
       message = 'Delivery partner is on the way. Cancel anyway? You may need to negotiate cancellation charges in chat.';
     } else if (delivery.status === 'picked_up' || delivery.status === 'in_transit') {
-      message = 'Item verification is complete. Emergency cancellation may cause disputes. Are you sure you want to cancel?';
+      message = 'Item verification is complete. Emergency cancellation may cause disputes. Are you sure?';
     } else {
-      alert('Delivery cannot be cancelled in current status');
+      toast.warning('Delivery cannot be cancelled in current status');
       return;
     }
 
-    const confirmed = window.confirm(message);
-    if (!confirmed) return;
+    if (!window.confirm(message)) return;
 
     try {
-      // Use API endpoint for cancellation to ensure proper RLS handling
-      const response = await api.put(`/api/deliveries/${deliveryId}/cancel`, {
-        reason: delivery.status === 'picked_up' || delivery.status === 'in_transit' 
-          ? 'Emergency cancellation by sender' 
-          : 'Cancelled by sender',
+      await api.put(`/api/deliveries/${deliveryId}/cancel`, {
+        reason:
+          delivery.status === 'picked_up' || delivery.status === 'in_transit'
+            ? 'Emergency cancellation by sender'
+            : 'Cancelled by sender',
         cancelled_by: user.id,
       });
-
-      if (response.data) {
-        alert('Delivery cancelled successfully');
-        navigate('/');
-      }
+      toast.success('Delivery cancelled successfully');
+      navigate('/');
     } catch (error) {
       console.error('Error cancelling delivery:', error);
-      alert('Failed to cancel delivery: ' + (error.response?.data?.error || error.message || 'Unknown error'));
+      toast.error('Failed to cancel delivery: ' + (error.response?.data?.error || error.message || 'Unknown error'));
     }
   };
 
@@ -180,9 +185,7 @@ const Sender = () => {
     );
   }
 
-  if (!delivery) {
-    return null;
-  }
+  if (!delivery) return null;
 
   const getStatusColor = (status) => {
     const colors = {
@@ -232,9 +235,7 @@ const Sender = () => {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Amount</label>
-              <p className="text-lg font-semibold text-primary-600">
-                Rs. {delivery.delivery_amount}
-              </p>
+              <p className="text-lg font-semibold text-primary-600">Rs. {delivery.delivery_amount}</p>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Distance</label>
@@ -248,9 +249,7 @@ const Sender = () => {
 
           {delivery.delivery_partner_id && (
             <div className="mt-4 p-3 bg-green-50 border border-green-200 rounded-lg">
-              <p className="font-medium text-green-800">
-                Delivery Partner Assigned
-              </p>
+              <p className="font-medium text-green-800">Delivery Partner Assigned</p>
             </div>
           )}
         </div>
@@ -275,9 +274,7 @@ const Sender = () => {
         {delivery.status === 'accepted' && delivery.item_photo_url && (
           <div className="bg-white rounded-3xl shadow-medium p-6 mb-6 fade-in">
             <h3 className="text-h3 font-semibold mb-4">Item Verification</h3>
-            <p className="text-gray-700 mb-4">
-              Please verify this is the correct item:
-            </p>
+            <p className="text-gray-700 mb-4">Please verify this is the correct item:</p>
             <img
               src={delivery.item_photo_url}
               alt="Item"
@@ -306,25 +303,17 @@ const Sender = () => {
         {delivery.status === 'delivered' && delivery.delivery_photo_url && (
           <div className="bg-white rounded-3xl shadow-medium p-6 mb-6 fade-in">
             <h3 className="text-h3 font-semibold mb-4">Delivery Confirmation</h3>
-            <p className="text-gray-700 mb-4">
-              Delivery proof:
-            </p>
+            <p className="text-gray-700 mb-4">Delivery proof:</p>
             <img
               src={delivery.delivery_photo_url}
               alt="Delivery Proof"
               className="w-full max-w-md mx-auto rounded-lg mb-4"
             />
             <div className="flex gap-4 justify-center">
-              <button
-                onClick={handleConfirmDelivery}
-                className="btn-primary px-8 py-3"
-              >
+              <button onClick={handleConfirmDelivery} className="btn-primary px-8 py-3">
                 Confirm Received
               </button>
-              <button
-                onClick={handleDispute}
-                className="btn-outline px-8 py-3"
-              >
+              <button onClick={handleDispute} className="btn-outline px-8 py-3">
                 Item Not Received
               </button>
             </div>
@@ -334,7 +323,9 @@ const Sender = () => {
         {/* Chat Section */}
         {delivery.status !== 'pending' && delivery.status !== 'cancelled' && (
           <div className="mb-6">
-            <ChatInterface deliveryId={deliveryId} />
+            <ErrorBoundary>
+              <ChatInterface deliveryId={deliveryId} />
+            </ErrorBoundary>
           </div>
         )}
 
@@ -359,4 +350,3 @@ const Sender = () => {
 };
 
 export default Sender;
-

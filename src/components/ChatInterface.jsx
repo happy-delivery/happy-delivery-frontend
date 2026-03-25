@@ -1,9 +1,20 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase, db } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { toast } from './Toast';
 
-// Cache for sender names to avoid repeated database calls (module-level cache)
+// Module-level cache for sender names — persists for the lifetime of the browser tab.
+// Max 1000 entries to prevent unbounded memory growth on long sessions.
+const MAX_CACHE_SIZE = 1000;
 const senderNameCache = new Map();
+
+const setCachedName = (id, name) => {
+  if (senderNameCache.size >= MAX_CACHE_SIZE) {
+    const firstKey = senderNameCache.keys().next().value;
+    senderNameCache.delete(firstKey);
+  }
+  senderNameCache.set(id, name);
+};
 
 const ChatInterface = ({ deliveryId, onClose }) => {
   const { user, userData } = useAuth();
@@ -14,6 +25,12 @@ const ChatInterface = ({ deliveryId, onClose }) => {
   const [tempAmount, setTempAmount] = useState('');
   const [chatId, setChatId] = useState(null);
   const messagesEndRef = useRef(null);
+  // Guard against calling setState on an unmounted component
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    return () => { mountedRef.current = false; };
+  }, []);
 
   // Scroll to bottom of messages
   const scrollToBottom = () => {
@@ -71,7 +88,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
               senders.forEach(sender => {
                 const name = sender.full_name || 'User';
                 senderNamesMap.set(sender.id, name);
-                senderNameCache.set(sender.id, name);
+                setCachedName(sender.id, name);
               });
             }
           } catch (err) {
@@ -162,7 +179,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
                 // Fetch and cache
                 db.users.get(newMsg.sender_id).then(sender => {
                   if (sender?.full_name) {
-                    senderNameCache.set(newMsg.sender_id, sender.full_name);
+                    setCachedName(newMsg.sender_id, sender.full_name);
                     setMessages(prevMsgs => prevMsgs.map(m => 
                       m.id === newMsg.id ? { ...m, senderName: sender.full_name } : m
                     ));
@@ -248,8 +265,9 @@ const ChatInterface = ({ deliveryId, onClose }) => {
       // Remove temp message - real-time subscription will add the actual message
       setMessages(prev => prev.filter(m => m.id !== tempMessage.id));
       
-      // The real-time subscription should handle adding the message, but if it doesn't, add it manually after a delay
+      // Fallback: if real-time subscription misses the message, add it manually after 1 second
       setTimeout(() => {
+        if (!mountedRef.current) return; // Guard: component may have unmounted
         setMessages(prev => {
           // Check if message was already added by real-time subscription
           const messageExists = prev.some(m => 
@@ -275,7 +293,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
     } catch (error) {
       console.error('Error sending message:', error);
       setMessages(prev => prev.filter(m => m.id !== tempMessage.id));
-      alert('Failed to send message. Please try again.');
+      toast.error('Failed to send message. Please try again.');
     } finally {
       setSending(false);
     }
@@ -284,7 +302,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
   // Pin amount
   const handlePinAmount = async () => {
     if (!tempAmount || parseFloat(tempAmount) <= 0 || !chatId) {
-      alert('Please enter a valid amount');
+      toast.warning('Please enter a valid amount');
       return;
     }
 
@@ -326,7 +344,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
       }
     } catch (error) {
       console.error('Error pinning amount:', error);
-      alert('Failed to pin amount: ' + (error.message || 'Unknown error'));
+      toast.error('Failed to pin amount: ' + (error.message || 'Unknown error'));
     }
   };
 
@@ -369,7 +387,7 @@ const ChatInterface = ({ deliveryId, onClose }) => {
       }
     } catch (error) {
       console.error('Error confirming amount:', error);
-      alert('Failed to confirm amount: ' + (error.message || 'Unknown error'));
+      toast.error('Failed to confirm amount: ' + (error.message || 'Unknown error'));
     }
   };
 
